@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Online: every waiting room player's ping**: each player in the waiting room shows "Ping ~38 ms" beside their flag, the
+  same guess as for a hosted match, so you can pick whom to invite.
 - **Sengoku 3** (`sengoku3`, CMC42 cartridge) and the beat-'em-up feature set (`runtime/beat.h`): Start at stage (and Begin at the stage), Cheats (infinite health, infinite lives, infinite time) and Score attack (one credit, no continues, no cheats, saved best score)
 
 ## 0.1.0-beta.1

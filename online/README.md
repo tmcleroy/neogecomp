@@ -33,7 +33,8 @@ with spectators allowed, in memory only (a match tells it at most every 10 secon
 `GET /v1/lobby?protocol=N` lists them all, each with its game (the launcher's Online page); `GET /v1/lobby/GAME?protocol=N`
 one game's (a game page's Online card). Each entry has a `ping` (ms) when Cloudflare places both the asker and the host
 (`request.cf`, city level, kept to a tenth of a degree): a guess from their distance, about 10 ms plus 2.8 ms per 100
-km, marked "~" in the launcher. Only the service keeps where a host is; no answer says it.
+km, marked "~" in the launcher. Each waiting room player has one too, the same guess between the asker and them. Only
+the service keeps where a host or a player is; no answer says it.
 
 The **waiting room** is the players whose launcher has its Online page open: a Durable Object (Room) they check in at
 every 10 seconds, or 20 while the launcher isn't the window in front (`POST /v1/room`, with a name, the games they
