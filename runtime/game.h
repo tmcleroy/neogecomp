@@ -167,6 +167,10 @@ size_t FeatureIndex(const std::string &name);
 // switches have them, though no training session is on (runtime/fight.cpp reads it)
 void SetWatching(bool on);
 bool Watching();
+// The saves folder for this run (port/main.cpp sets it): for per-game records kept beside settings.ini (Score attack's
+// best score). Empty in headless runs
+void SetSavesDir(const std::string &dir);
+const std::string &SavesDir();
 // The training readouts that only show things, which the Replay viewer page has a switch of its own for, each the
 // readout's feature with "replay_" before its name (runtime/features.cpp), taken for the readout while a match is watched
 extern const char *const kReplayShown[6];

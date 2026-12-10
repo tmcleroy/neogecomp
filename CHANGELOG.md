@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Sengoku 3** (`sengoku3`, CMC42 cartridge) and the beat-'em-up feature set (`runtime/beat.h`): Start at stage (and Begin at the stage), Cheats (infinite health, infinite lives, infinite time) and Score attack (one credit, no continues, no cheats, saved best score)
+
 ## 0.1.0-beta.1
 
 The first beta: eleven Neo Geo MVS games, each one's own 68000 and Z80 code translated ahead of time into C++ and run
