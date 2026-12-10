@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.1.0-beta.1
 
 The first beta: eleven Neo Geo MVS games, each one's own 68000 and Z80 code translated ahead of time into C++ and run
