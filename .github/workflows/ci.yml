@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Tommy McLeroy. Part of neogecomp; from Fighting Vipers Recomp: https://github.com/tmcleroy/fighting-vipers-recomp
+# Every push and pull request, without any game: nothing from a game can be in the repository, so CI has no
+# translated code. It audits the files (tools/audit.sh) and checks the copy of recomp-common, then builds, on macOS,
+# Linux and Windows (MSYS2), every game's program as it is with no translation (the boards, the interpreters, the
+# renderer, the game's own sources) and the collection's launcher, and starts them with no game and no window
+# (tools/ci_smoke.sh). The checks that play a game (tools/check68k.sh, checkz80.sh, check_video.sh, check_tools.sh,
+# lag.sh) need its ROM set: they are run on a contributor's own machine.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# (a pull request's older run stops when a newer commit comes)
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SDL_VERSION: 3.4.16
+  SDL_SHA256: 7322236cd12090c3eb40b9728be4d49c76f66ad17d04369584d4ecad5cf77c68
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/audit.sh
+      - run: tools/sync-common.sh --check
+
+  build-unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ninja-build ccache zlib1g-dev libx11-dev libxext-dev \
+            libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev \
+            wayland-protocols libdecor-0-dev libegl-dev libgl-dev libvulkan-dev libpulse-dev libasound2-dev libudev-dev \
+            libdbus-1-dev libpipewire-0.3-dev
+      - name: Packages (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja ccache sdl3
+      - name: SDL 3 (Linux, cached)
+        if: runner.os == 'Linux'
+        id: sdl
+        uses: actions/cache@v4
+        with:
+          path: ~/sdl3
+          key: sdl3-${{ env.SDL_VERSION }}-${{ matrix.os }}
+      - name: SDL 3 (Linux, built)
+        if: runner.os == 'Linux' && steps.sdl.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o sdl3.tar.gz "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL3-$SDL_VERSION.tar.gz"
+          echo "$SDL_SHA256  sdl3.tar.gz" | sha256sum -c -
+          tar -xzf sdl3.tar.gz
+          cmake -S "SDL3-$SDL_VERSION" -B sdl3-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=OFF -DSDL_STATIC=ON \
+            -DSDL_TEST_LIBRARY=OFF -DCMAKE_INSTALL_PREFIX="$HOME/sdl3" -DCMAKE_INSTALL_LIBDIR=lib
+          cmake --build sdl3-build
+          cmake --install sdl3-build
+      # (the compiler's objects, kept between runs: every game's build compiles the same boards)
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.os == 'macOS' && '~/Library/Caches/ccache' || '~/.cache/ccache' }}
+          key: ccache-${{ matrix.os }}-${{ github.run_id }}
+          restore-keys: ccache-${{ matrix.os }}-
+      - name: Build every game's program (no translated code) and the launcher
+        run: |
+          export CMAKE_PREFIX_PATH="$HOME/sdl3"
+          make games
+          make launcher
+      - name: Start them
+        run: tools/ci_smoke.sh
+      - name: The 68000 interpreter's self-test (no game data)
+        run: ninja -C build/kof97 m68k-test && build/kof97/m68k-test
+      - name: Run-ahead's Auto on made-up frame times (no game data)
+        run: ninja -C build/kof97 auto-ahead-test && build/kof97/auto-ahead-test
+      - name: The Run-ahead row's settings, kept by name (no game data)
+        run: ninja -C build/kof97 run-ahead-settings-test && build/kof97/run-ahead-settings-test
+      - name: Spectating, a host, a guest and viewers over loopback on a made-up game (no game data)
+        run: ninja -C build/kof97 netplay-watch-test && cd build/kof97 && ./netplay-watch-test 20 10 5
+      - uses: actions/setup-node@v4
+        if: runner.os == 'Linux'
+        with:
+          node-version: 22
+      - name: The online service's tests (online/)
+        if: runner.os == 'Linux'
+        run: cd online && npm ci && npm test
+
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: >-
+            make mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-ccache
+            mingw-w64-x86_64-python mingw-w64-x86_64-sdl3 mingw-w64-x86_64-zlib
+      - name: Build every game's program (no translated code) and the launcher
+        run: |
+          make games
+          make launcher
+      - name: Start them
+        run: tools/ci_smoke.sh
+      - name: The 68000 interpreter's self-test (no game data)
+        run: ninja -C build/kof97 m68k-test && build/kof97/m68k-test.exe
+      - name: Run-ahead's Auto on made-up frame times (no game data)
+        run: ninja -C build/kof97 auto-ahead-test && build/kof97/auto-ahead-test.exe
+      - name: The Run-ahead row's settings, kept by name (no game data)
+        run: ninja -C build/kof97 run-ahead-settings-test && build/kof97/run-ahead-settings-test.exe

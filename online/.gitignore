@@ -1,0 +1,6 @@
+# wrangler's own files: the account it is signed in to (never committed)
+.wrangler/
+node_modules/
+# local secrets for wrangler dev (never committed)
+.dev.vars
+.env
