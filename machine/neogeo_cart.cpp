@@ -289,6 +289,22 @@ bool NeoGeo::Protect(const std::string &kind, const std::string &spriteCheck) {
         cart = Cart::Plain;
         return true;
     }
+    if (kind == "cmc42") {
+        // Plain 68000, Z80 and ADPCM with SNK's CMC42 (sprites encrypted, 128 KB unbanked fix tiles cut from the
+        // sprites' end: MAME's cmc42_neogeo_state with fixed_layer_bank_type 0, MiSTer romsets.xml with no cmc)
+        if (sprites.size() < 0x20000) {
+            return false;
+        }
+        const int key = CmcSolveKey(kCmc42, sprites, check);
+        if (key < 0) {
+            return false;
+        }
+        CmcGfxDecrypt(kCmc42, sprites, key);
+        CmcFixFromSprites(sprites, fix, 0x20000);
+        video.fixBankType = 0;
+        cart = Cart::Plain;
+        return true;
+    }
     if (kind == "kof98" && program.size() >= 0x600000) {
         Kof98Decrypt68k(program);
         overlaidRom[0] = Pw(program, 0x100 / 2);

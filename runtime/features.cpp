@@ -342,4 +342,16 @@ size_t FeatureIndex(const std::string &name) {
     return AllFeatures().size();
 }
 
+namespace {
+    std::string g_savesDir;
+}
+
+void SetSavesDir(const std::string &dir) {
+    g_savesDir = dir;
+}
+
+const std::string &SavesDir() {
+    return g_savesDir;
+}
+
 } // namespace neogecomp

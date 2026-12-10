@@ -923,6 +923,7 @@ int main(int argc, char **argv) {
     }
 
     // The features, as settings.ini (from the launcher) has them
+    SetSavesDir(savesFolder);
     std::vector<int> features(AllFeatures().size(), 0);
     // The features as the game's tools have them: the player's own; but while a kept match is watched (Watching()), the
     // training readouts that only show things are the Replay viewer page's switches' (replay_hit_boxes, ...), whatever the
@@ -2496,16 +2497,20 @@ int main(int argc, char **argv) {
                                         "The board's test switch: the game's test menu: its settings, tests and bookkeeping.")};
         rows.resetDescription = "Starts the board again from power on.";
         // (as tabs: layout::Tabbed, which lays out the pages as Standard does as well)
+        const bool hasOtherModes = std::any_of(ThisGame().commands.begin(), ThisGame().commands.end(),
+                                               [](const recomp::MenuCommand &c) { return c.category == kModesPage; });
         recomp::layout::Tabbed(mc, rows);
-        // (no Modes tab: with no attract mode, Training is the only other way to play, so it is a tab of its own and the
-        // Alternative modes page, which the standard layout puts it under, is not there)
-        mc.tabs.erase(std::remove_if(mc.tabs.begin(), mc.tabs.end(), [](const recomp::MenuTab &tab) { return tab.name == recomp::layout::kTabModes; }),
-                      mc.tabs.end());
-        mc.pages.erase(std::remove_if(mc.pages.begin(), mc.pages.end(), [](const recomp::MenuPage &page) { return page.name == recomp::layout::kModes; }),
-                       mc.pages.end());
-        for (recomp::MenuPage &page : mc.pages) {
-            if (page.parent == recomp::layout::kModes) {
-                page.parent.clear();
+        if (!hasOtherModes) {
+            // (no Modes tab when Training is the only other way to play, so it is a tab of its own and the Alternative
+            // modes page, which the standard layout puts it under, is not there)
+            mc.tabs.erase(std::remove_if(mc.tabs.begin(), mc.tabs.end(), [](const recomp::MenuTab &tab) { return tab.name == recomp::layout::kTabModes; }),
+                          mc.tabs.end());
+            mc.pages.erase(std::remove_if(mc.pages.begin(), mc.pages.end(), [](const recomp::MenuPage &page) { return page.name == recomp::layout::kModes; }),
+                           mc.pages.end());
+            for (recomp::MenuPage &page : mc.pages) {
+                if (page.parent == recomp::layout::kModes) {
+                    page.parent.clear();
+                }
             }
         }
         for (auto &group : mc.groups) {

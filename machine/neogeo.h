@@ -217,7 +217,7 @@ private:
     void CartOverlay();
 
 public:
-    // (machine/neogeo_cart.cpp: decrypts a cartridge's ROMs at load: "" plain, "garou", "kof98", "matrim", "kof2002";
+    // (machine/neogeo_cart.cpp: decrypts a cartridge's ROMs at load: "" plain, "cmc42", "garou", "kof98", "matrim", "kof2002";
     // spriteCheck: game.cfg's sprite_check, the CRC-32 of a slice of the decrypted sprites by which the sprite key is
     // found. False: not known, or no key found)
     bool Protect(const std::string &kind, const std::string &spriteCheck = "");

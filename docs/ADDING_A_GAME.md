@@ -49,14 +49,24 @@ a thing (no throw boxes, no power gauge), say so in a comment and in the README'
 A feature added to one fighting game later (a new training tool, a new replay control) is added to all of them, in
 the toolkit, with each game's facts.
 
+### Every beat-'em-up: the common feature set
+
+A beat-'em-up gives `runtime/beat.h`'s `Facts` and returns `beat::MakeGame(Facts())` from `ThisGame()` (as
+`games/sengoku3/src/game.cpp` does). Every beat-'em-up has the same feature set:
+
+| Feature | Where it comes from |
+| --- | --- |
+| Start at stage (`Game` / `Training mode` page) and **Begin at the stage** (runs unseen to that stage's beginning) | `stages`, `start` hook (reading `beat::TargetStage`), `stage`, `unseenTo` |
+| Cheats page: Infinite health, Infinite lives, Infinite time (disabled automatically during Score attack) | `infiniteHealth`, `infiniteLives`, `infiniteTime` |
+| Score attack (`Alternative modes → Start score attack`): one player, one credit, no continues, no cheats, from the first stage; best score saved in `score_attack.txt` | `canStart`, `inGame`, `score`, `unseenTo` |
+
 ### Other genres
 
 A game can come in before its genre's feature set is decided: its `games/<id>/src/game.cpp` returns
 `arcade::PlainGame()` (`runtime/arcade.h`: the board's free play, and everything the toolkit gives every game), as
 `games/turfmast` and `games/neodrift` do. "Every game" above still applies to it.
 
-No other genre has been done yet, so there is no pattern for one: a shooter, a platformer or a sports game needs its
-own, and the first game of a genre establishes it. Do it the way the fighting games did:
+Other genres (shooters, platformers, sports, racing) follow the same pattern as fighting games and beat-'em-ups:
 
 - Decide with the maintainer what that genre's common feature set is (for a shooter, say: hit boxes, a stage select,
   invincibility, a scoring readout) before writing the first game's code.
