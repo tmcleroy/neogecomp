@@ -28,6 +28,12 @@ struct HitBox {
         Throwable,  // where a fighter can be thrown
         ShotHurt,   // where a projectile can be hit (by another projectile)
         ShotAttack, // a projectile's attack
+        // Shoot-'em-up boxes (spelunkomp/runtime/hit_boxes.h)
+        Ship,       // the player's ship core hit box
+        Bullet,     // an enemy bullet's hit point / box
+        Body,       // an enemy's body (collides with ship / takes player shots)
+        Shot,       // a player shot's hit box
+        Ground,     // a ground enemy's hurt box (can be shot, doesn't collide with ship)
         kKinds
     };
     float x0, y0, x1, y1; // (from its top left x0, y0 up to x1, y1: those not in it)

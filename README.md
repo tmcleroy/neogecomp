@@ -26,11 +26,12 @@ more.
 **No game files are included.** You need your own MAME ROM sets of the games and the `neogeo` BIOS set
 ([what you need](#what-you-need)). This project cannot help you get them.
 
-![The title screens of the twelve games, and many more coming](docs/screenshots/titles.png)
+![The title screens of the fourteen games, and many more coming](docs/screenshots/titles.png)
 
-> **Status: early beta.** All twelve games boot and play with sound and online play, the fighting games each with the
-> training mode and replays, and beat-'em-ups with stage select, cheats and score attack. There will be bugs, I'm very
-> responsive to fixing them so please report.
+> **Status: early beta.** All fourteen games boot and play with sound and online play, the fighting games each with the
+> training mode and replays, beat-'em-ups with stage select, cheats and score attack, shoot-'em-ups with hit boxes,
+> stage select (straight to the boss included) and cheats, and run-and-guns with hit boxes, stage select, cheats and
+> score attack. There will be bugs, I'm very responsive to fixing them so please report.
 
 ## The games
 
@@ -48,6 +49,8 @@ more.
 | **Neo Turf Masters** | 1996 | Nazca, SNK | `turfmast` |
 | **Neo Drift Out: New Technology** | 1996 | Visco | `neodrift` |
 | **Sengoku 3** | 2001 | Noise Factory, SNK | `sengoku3` |
+| **Strikers 1945 Plus** | 1999 | Psikyo | `s1945p` |
+| **Shock Troopers** | 1997 | Saurus | `shocktro` |
 | **MANY MORE TO COME** | 19XX | SNK | `xxxxxx` |
 
 Obviously very fighting game heavy at the moment. Neo Turf Masters and Neo Drift Out have no training mode yet, and Neo
