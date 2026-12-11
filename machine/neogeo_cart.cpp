@@ -107,11 +107,11 @@ namespace {
     // decrypted tiles, as the set's files have theirs, not the key) is the key. Exactly one must: none, or more than
     // one, is a set this is not. -1 when none is found
     constexpr size_t kCheckFromEnd = 0x10000, kCheckSize = 0x1000;
-    int CmcSolveKey(const CmcTables &t, const std::vector<uint8_t> &rom, uint32_t check) {
-        if (rom.size() < kCheckFromEnd || rom.size() % 4) {
+    int CmcSolveKey(const CmcTables &t, const std::vector<uint8_t> &rom, uint32_t check, size_t fromEnd = kCheckFromEnd) {
+        if (rom.size() < fromEnd || fromEnd < kCheckSize || rom.size() % 4 || fromEnd % 4) {
             return -1;
         }
-        const int from = static_cast<int>((rom.size() - kCheckFromEnd) / 4), count = static_cast<int>(kCheckSize / 4);
+        const int from = static_cast<int>((rom.size() - fromEnd) / 4), count = static_cast<int>(kCheckSize / 4);
         std::vector<uint8_t> slice(kCheckSize);
         int found = -1;
         for (int key = 0; key < 256; key++) {
@@ -284,7 +284,10 @@ namespace {
 } // namespace
 
 bool NeoGeo::Protect(const std::string &kind, const std::string &spriteCheck) {
+    const size_t atPos = spriteCheck.find('@');
     const uint32_t check = static_cast<uint32_t>(std::strtoul(spriteCheck.c_str(), nullptr, 16));
+    const size_t checkFromEnd =
+        atPos != std::string::npos ? static_cast<size_t>(std::strtoul(spriteCheck.c_str() + atPos + 1, nullptr, 16)) : kCheckFromEnd;
     if (kind.empty()) {
         cart = Cart::Plain;
         return true;
@@ -295,7 +298,7 @@ bool NeoGeo::Protect(const std::string &kind, const std::string &spriteCheck) {
         if (sprites.size() < 0x20000) {
             return false;
         }
-        const int key = CmcSolveKey(kCmc42, sprites, check);
+        const int key = CmcSolveKey(kCmc42, sprites, check, checkFromEnd);
         if (key < 0) {
             return false;
         }

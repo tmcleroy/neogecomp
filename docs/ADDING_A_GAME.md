@@ -60,6 +60,17 @@ A beat-'em-up gives `runtime/beat.h`'s `Facts` and returns `beat::MakeGame(Facts
 | Cheats page: Infinite health, Infinite lives, Infinite time (disabled automatically during Score attack) | `infiniteHealth`, `infiniteLives`, `infiniteTime` |
 | Score attack (`Alternative modes → Start score attack`): one player, one credit, no continues, no cheats, from the first stage; best score saved in `score_attack.txt` | `canStart`, `inGame`, `score`, `unseenTo` |
 
+### Every shoot-'em-up: the common feature set
+
+A shoot-'em-up gives `runtime/shmup.h`'s `Facts` and returns `shmup::MakeGame(Facts())` from `ThisGame()` (as
+`games/s1945p/src/game.cpp` does). Every shoot-'em-up has the same feature set:
+
+| Feature | Where it comes from |
+| --- | --- |
+| Hit boxes with customizable colours (`Training mode → Hit boxes`): Player, Enemy bullets, Enemies, Player shots, and Ground enemies (where applicable) | `boxes`, `boxKinds` (`runtime/hit_boxes.h`) |
+| Start at stage, **Straight to the boss**, and **Begin at the stage** (runs unseen with the ship out of harm to the stage's start or its boss) | `stages`, `start` hook (reading `shmup::TargetStage`), `stage`, `inStage`, `bossOn`, `unseenTo` |
+| Cheats page: Invincibility, Infinite ships, Infinite bombs, and Max power | `invincible`, `infiniteShips`, `infiniteBombs`, `maxPower` |
+
 ### Other genres
 
 A game can come in before its genre's feature set is decided: its `games/<id>/src/game.cpp` returns

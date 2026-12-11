@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Strikers 1945 Plus** (`s1945p`, CMC42 cartridge) and the shoot-'em-up feature set (`runtime/shmup.h`): Hit boxes (ship, enemy bullets, enemies, player shots and ground enemies, with customisable colours), Start at stage (and Begin at the stage) with Straight to the boss, and Cheats (invincibility, infinite ships, infinite bombs, max power)
 - **Sengoku 3** (`sengoku3`, CMC42 cartridge) and the beat-'em-up feature set (`runtime/beat.h`): Start at stage (and Begin at the stage), Cheats (infinite health, infinite lives, infinite time) and Score attack (one credit, no continues, no cheats, saved best score)
 
 ## 0.1.0-beta.1
