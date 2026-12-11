@@ -153,8 +153,8 @@ namespace {
         if (name == "match_replays" || category == "Replay viewer") {
             return Share::Own; // (on the Replays tab: what this side keeps of the match, and how its viewer shows it; port/match_replay.h)
         }
-        if (name.rfind("side_art", 0) == 0) {
-            return Share::Own; // (only pictures beside the game's: port/side_art.h)
+        if (name.rfind("side_art", 0) == 0 || name.rfind("gadget_", 0) == 0) {
+            return Share::Own; // (only pictures or graphs beside the game's: port/side_art.h, port/gadgets.h)
         }
         if (category == "Game" || category == "Board") {
             return Share::Host; // (the Board page's settings: the host's board, its EEPROM, is the match's)

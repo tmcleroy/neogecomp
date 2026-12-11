@@ -149,11 +149,17 @@ namespace {
             // (1 was On when this was on or off: a file's 1 is On still)
             {"speed_readout", "Display", "Speed readout",
              "How fast the game itself is going, in the corner: 100% at full speed, less where it slows down (the frames of "
-             "the last second in which the game was ready with a new picture). Slowdown is part of how these games play; "
+             "the last second in which the 68000 finished before vertical blank). Slowdown is part of how these games play; "
              "this shows where it is. With the host's time: beside it, how long this machine took to make each "
-             "frame over the last second, in milliseconds. A board's frame is about 16.7 ms: a machine near or over that "
+             "frame over the last second, in milliseconds. A board's frame is about 16.9 ms: a machine near or over that "
              "is too slow for the game, whose slowdown is then the machine's and not the board's.",
              0, {"Off", "On", "On, with the host's time"}},
+            {"slowdown", "Game", "Slowdown",
+             "Arcade perfect: the board's 12 MHz 68000, slowing down exactly where the board does. None (2x, 24 MHz): "
+             "overclocks the 68000 to twice the board's speed, eliminating slowdown in most games while keeping "
+             "compatibility with boot checks. None (4x, 48 MHz): four times the board's speed for the heaviest scenes; "
+             "a few games' boot checks may not like 4x. Not arcade accurate.",
+             0, {"Arcade perfect", "None (2x, 24 MHz)", "None (4x, 48 MHz)"}},
             {"online_ping", "Online", "Ping",
              "In an online match, at the bottom of the picture: the time a packet takes to the other player's machine and back.",
              recomp::kFeatureEnhanced, {}},
@@ -230,6 +236,38 @@ namespace {
     }
 } // namespace
 
+const std::vector<GadgetFeature> &GadgetFeatures() {
+    static const std::vector<GadgetFeature> list = [] {
+        std::vector<GadgetFeature> out;
+        const char *const kAbout = " A panel beside the picture, in the space a wide window leaves at its sides; none when "
+                                   "the picture fills the window's width. Only read, never written: the game runs as it does "
+                                   "without it.";
+        if (!ThisGame().readouts.empty()) {
+            out.push_back({"gadget_counters", "Counters",
+                           "The game's scoring readouts, the counters it keeps and does not show, in one panel." + std::string(kAbout)});
+        }
+        out.push_back({"gadget_speed", "Speed graph",
+                       "The game's own speed over the last half minute: where it slows down (the board's slowdown, 0 to "
+                       "100%)." + std::string(kAbout)});
+        out.push_back({"gadget_fps", "FPS graph",
+                       "This machine's frame rate over the last half minute: the longest time between two frames shown in "
+                       "each eight, against the board's frame, red where a frame came late, and the rate as a number. The "
+                       "game's own slowdown is the Speed graph's, not this one's." + std::string(kAbout)});
+        out.push_back({"gadget_controls", "Controls", "Player 1's stick and buttons held." + std::string(kAbout)});
+        return out;
+    }();
+    return list;
+}
+
+bool AnyGadget(const std::vector<int> &values) {
+    for (const GadgetFeature &g : GadgetFeatures()) {
+        if (const size_t at = FeatureIndex(g.name); at < values.size() && values[at]) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void AddProgramFeatures(std::vector<recomp::FeatureInfo> features) {
     ProgramFeatures().insert(ProgramFeatures().end(), features.begin(), features.end());
 }
@@ -268,6 +306,9 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
             if (f.name != "screen" && f.name != "menu_orientation" && f.name != "scanline_direction") {
                 list.push_back(f);
             }
+        }
+        for (const GadgetFeature &g : GadgetFeatures()) {
+            list.push_back({g.name, kGadgetsPage, g.title, g.description, 0, {}});
         }
         list.insert(list.end(), ProgramFeatures().begin(), ProgramFeatures().end());
         // (the Replay viewer page's switch for each training readout the game has, as it is, in a category of its own: on or
@@ -321,8 +362,8 @@ size_t FeatureIndex(ToolkitFeature feature) {
     // (by name: the list has features only some builds have, touch_controls on Android, so a place in it is not the
     // enum's)
     static const char *const kNames[] = {"screen", "scaling", "shader", "scanline_direction", "run_ahead", "input_lag",
-                                         "practice_point", "rewind", "fast_forward", "input_display", "speed_readout"};
-    static_assert(sizeof kNames / sizeof kNames[0] == static_cast<size_t>(ToolkitFeature::SpeedReadout) + 1);
+                                         "practice_point", "rewind", "fast_forward", "input_display", "speed_readout", "slowdown"};
+    static_assert(sizeof kNames / sizeof kNames[0] == static_cast<size_t>(ToolkitFeature::Slowdown) + 1);
     static const std::vector<size_t> at = [] {
         std::vector<size_t> list;
         for (const char *name : kNames) {

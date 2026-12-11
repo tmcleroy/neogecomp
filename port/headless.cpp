@@ -52,7 +52,8 @@ int main(int argc, char **argv) {
     std::string configPath, romFolder = "rom", cpuMode = "native", z80Mode = "native", hashLog, entriesPath, wavPath, loadState;
     std::string z80EntriesPath, stateLog;
     std::map<uint64_t, std::string> z80Dumps;
-    uint64_t frames = 600;
+    uint64_t frames = 600, lateCount = 0;
+    int cpuSpeed = 1;
     bool features = false, noOverlay = false;
     std::string programPath, biosPath, setFolder, ramLogPath, boxLogPath;
     uint64_t ramFrom = 0, ramTo = 0, boxFrom = 0, boxTo = 0;
@@ -109,6 +110,8 @@ int main(int argc, char **argv) {
             frames = strtoull(next().c_str(), nullptr, 10);
         } else if (a == "--cpu") {
             cpuMode = next();
+        } else if (a == "--cpu-speed") {
+            cpuSpeed = atoi(next().c_str());
         } else if (a == "--z80") {
             z80Mode = next();
         } else if (a == "--record-z80-entries") {
@@ -170,6 +173,7 @@ int main(int argc, char **argv) {
     }
     // (KOF '98's cartridge as the MiSTer core has it, with no overlay at 000100: machine/neogeo_cart.cpp)
     board->overlayOff = noOverlay;
+    board->SetCpuSpeed(cpuSpeed);
     if (!setFolder.empty()) {
         // (each region as the board holds it: the program's words low byte first, as the core's loader's "swap" mode
         // leaves them; the sprites' two files of a pair a byte each in turn, as its "even" and "odd"; the rest as they are)
@@ -341,6 +345,9 @@ int main(int argc, char **argv) {
             }
         }
         board->RunFrame();
+        if (board->frameLate) {
+            lateCount++;
+        }
         if (features && ThisGame().afterFrame) {
             ThisGame().afterFrame(*board, values);
         }
@@ -479,9 +486,9 @@ int main(int argc, char **argv) {
     }
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
     const uint64_t ran = board->frame - first;
-    fprintf(stderr, "%llu frames in %.2f s (%.0f fps); pc %06X; %llu instructions interpreted; %u watchdog resets; z80 pc %04X\n",
+    fprintf(stderr, "%llu frames in %.2f s (%.0f fps); pc %06X; %llu instructions interpreted; %u watchdog resets; %llu late frames; z80 pc %04X\n",
             static_cast<unsigned long long>(ran), seconds, seconds > 0 ? ran / seconds : 0.0, board->cpu.pc,
-            static_cast<unsigned long long>(board->cpu.interpreted), board->l.resets, board->sound.z80.pc);
+            static_cast<unsigned long long>(board->cpu.interpreted), board->l.resets, static_cast<unsigned long long>(lateCount), board->sound.z80.pc);
     {
         const Z80 &z = board->sound.z80;
         const uint64_t all = z.interpretedCycles + z.nativeCycles;

@@ -360,7 +360,52 @@ public:
         return true;
     }
 
+    // The layer with another laid over it (the gadgets' panels: port/gadgets.h, `over` gw x gh, each of its pixels a
+    // block of the window's, red in the low byte, alpha in the high), mixed by its alpha; none (empty): the layer as
+    // it is. Made again only when the gadgets' picture or the art's has changed (Frame's true, or `changed`)
+    const uint32_t *With(const std::vector<uint32_t> &over, int gw, int gh, bool changed) {
+        if (over.empty() || gw <= 0 || gh <= 0 || pixels.empty()) {
+            return pixels.data();
+        }
+        if (!changed && m_mixed.size() == pixels.size()) {
+            return m_mixed.data();
+        }
+        m_mixed = pixels;
+        // (each of the gadgets' pixels over the block of the layer's it covers: the same window pixels)
+        std::vector<int> xs(static_cast<size_t>(gw) + 1), ys(static_cast<size_t>(gh) + 1);
+        for (int x = 0; x <= gw; x++) {
+            xs[x] = std::min(width, static_cast<int>(static_cast<long long>(x) * width / gw));
+        }
+        for (int y = 0; y <= gh; y++) {
+            ys[y] = std::min(height, static_cast<int>(static_cast<long long>(y) * height / gh));
+        }
+        for (int gy = 0; gy < gh; gy++) {
+            for (int gx = 0; gx < gw; gx++) {
+                const uint32_t g = over[static_cast<size_t>(gy) * gw + gx];
+                const uint32_t a = g >> 24;
+                if (!a) {
+                    continue;
+                }
+                for (int y = ys[gy]; y < ys[gy + 1]; y++) {
+                    uint32_t *row = m_mixed.data() + static_cast<size_t>(y) * width;
+                    for (int x = xs[gx]; x < xs[gx + 1]; x++) {
+                        const uint32_t b = row[x], ba = b >> 24;
+                        uint32_t out = 0;
+                        for (int sh = 0; sh < 24; sh += 8) {
+                            const uint32_t c = (((g >> sh) & 0xFF) * a + ((b >> sh) & 0xFF) * (255 - a)) / 255;
+                            out |= c << sh;
+                        }
+                        // (where the art has nothing, the panel's own alpha; else solid)
+                        row[x] = out | (std::max(a, ba) << 24);
+                    }
+                }
+            }
+        }
+        return m_mixed.data();
+    }
+
 private:
+    std::vector<uint32_t> m_mixed; // (With's)
     struct Art {
         std::vector<uint32_t> pixels;
         int w = 0, h = 0;

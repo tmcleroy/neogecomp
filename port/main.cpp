@@ -54,6 +54,7 @@
 #include "shading.h"
 #include "sound_filter.h"
 #include "backdrop.h"
+#include "gadgets.h"
 #include "side_art.h"
 #include "touch.h"
 #include "video_record.h"
@@ -130,7 +131,7 @@ constexpr const char *kInLauncher[] = {
 };
 // ... and those both have: the shader, chosen in the menu while playing and on the launcher's Settings page, where
 // Your own's preset is chosen from the shaders folder it opens (a tester, 2026-12-07: "impossible to find" there)
-constexpr const char *kInBoth[] = {"shader", "start_in", "online_stats"};
+constexpr const char *kInBoth[] = {"shader", "slowdown", "start_in", "online_stats"};
 bool InGameMenu(const recomp::FeatureInfo &feature) {
     const std::string name = feature.name, category = feature.category;
     if (category == recomp::layout::kBoard || category == "Arcade monitor") {
@@ -145,16 +146,16 @@ const char *const kOnlineTrainingRows[] = {"training_clock", "training_health", 
 // The order a page's rows come in: those most often changed first (the rest after them, as the game lists them)
 int MenuRank(const std::string &name) {
     static const char *const kOrder[] = {
-        "free_play", "start_in", "run_ahead", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
-        "shader", "aspect", "scaling", "overlay_opacity", "fps_counter", "input_lag",                // Display
+        "free_play", "slowdown", "start_in", "run_ahead", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
+        "shader", "aspect", "scaling", "overlay_opacity", "fps_counter", "input_lag", "speed_readout", "gadgets", // Display
         "sound_filter",                                                                              // Sound
         "training_clock", "training_health", "training_power", "training_combo", "training_history", "input_display",
         "training_frame_data", "training_frame_meter", "hit_boxes",                                  // Training: the fighting
         "dummy_does", "dummy_coin_keys", "dummy_slot", "dummy_record_start", "dummy_replay_start", "dummy_guard", "dummy_reversal",
         "dummy_reversal_random",
-        "practice_point", "rewind", "fast_forward", "speed_readout", "readouts",    //   page; then every game's
+        "practice_point", "rewind", "fast_forward", "readouts",    //   page; then every game's
     };
-    const std::string &ranked = name;
+    const std::string ranked = name.rfind("gadget_", 0) == 0 ? "gadgets" : name;
     for (size_t i = 0; i < std::size(kOrder); i++) {
         if (ranked == kOrder[i]) {
             return static_cast<int>(i);
@@ -556,6 +557,7 @@ int main(int argc, char **argv) {
     // --step-test FRAME:N, stopped at FRAME and then N frames on one at a time, then on as before)
     bool realTime = false;
     int speedAtStart = -1;
+    int cpuSpeedOverride = 0;
     uint64_t stepTestAt = 0, stepTestLeft = 0;
     std::map<uint64_t, bool> sceneShots; // (--save-scene FRAME, --record-clip FRAME: the scene export at a frame)
     std::map<uint64_t, std::string> shots, windowShots, gpuWindowShots; // (--window-shot: the window's own pixels, as scaled)
@@ -718,6 +720,8 @@ int main(int argc, char **argv) {
             realTime = true;
         } else if (a == "--speed" && i + 1 < argc) {
             speedAtStart = atoi(argv[++i]);
+        } else if (a == "--cpu-speed" && i + 1 < argc) {
+            cpuSpeedOverride = atoi(argv[++i]);
         } else if (a == "--step-test" && i + 1 < argc) {
             unsigned long long at = 0, count = 0;
             sscanf(argv[++i], "%llu:%llu", &at, &count);
@@ -1111,6 +1115,12 @@ int main(int argc, char **argv) {
     bool replayShown = false; // (a replay playing: the board is the replay's, and nothing of it is kept)
     // Before every frame the board runs, shown or not: the score table put back, then the game's own
     auto beforeFrame = [&]() {
+        if (cpuSpeedOverride > 0) {
+            board->SetCpuSpeed(cpuSpeedOverride);
+        } else {
+            const size_t slowAt = FeatureIndex(ToolkitFeature::Slowdown);
+            hw.SetTiming(slowAt < features.size() ? features[slowAt] : 0);
+        }
         if (scores.Any() && !scoresOff) {
             scores.BeforeFrame(hw.ScoreRam(scoreBase), scoreBase);
         }
@@ -1395,7 +1405,7 @@ int main(int argc, char **argv) {
     // (side art on: the window wide, 16:9, as tall, or the most of the display it may take, for the room beside the
     // picture it is drawn in)
     auto featureOn = [&](const char *name) { return FeatureIndex(name) < features.size() && features[FeatureIndex(name)] != 0; };
-    if (featureOn("side_art") && startW * 9 < startH * 16) {
+    if ((featureOn("side_art") || AnyGadget(features)) && startW * 9 < startH * 16) {
         SDL_Rect usable{0, 0, 1280, 800};
         SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable);
         const float scale = std::min({1.0f, usable.w * 0.9f / (startH * 16 / 9.0f), usable.h * 0.9f / startH});
@@ -1433,7 +1443,9 @@ int main(int argc, char **argv) {
     std::vector<uint32_t> touchPicture;
     int touchW = 0, touchH = 0;
     SDL_Texture *touchTexture = nullptr; // (with SDL's renderer: the window layer, the touch controls' or the side art's)
-    // layerStale: the side art's picture to be handed on at the next present; layerIsSideArt: what the layer shows now
+    // The gadgets (port/gadgets.h): in the window layer's place while the touch controls show nothing.
+    // layerStale: the gadgets'/side art's picture to be handed on at the next present; layerIsSideArt: what the layer shows now
+    port::Gadgets gadgets;
     bool layerStale = false, layerIsSideArt = false;
     // Side art (port/side_art.h): in the window layer's place while the touch controls show nothing. Its pictures are in the
     // game's folder; made, where there are none for game.cfg's moments yet, by this program run again unseen
@@ -1703,11 +1715,12 @@ int main(int argc, char **argv) {
             return;
         }
         if (touchChanged || layerStale) {
-            layerIsSideArt = !sideArt.pixels.empty();
+            layerIsSideArt = !gadgets.pixels.empty() || !sideArt.pixels.empty();
             if (!sideArt.pixels.empty()) {
-                setWindowLayer(sideArt.pixels.data(), sideArt.width, sideArt.height, true);
+                // (the side art, and the gadgets over it where both are on: one layer, port/side_art.h's With)
+                setWindowLayer(sideArt.With(gadgets.pixels, gadgets.width, gadgets.height, true), sideArt.width, sideArt.height, true);
             } else {
-                setWindowLayer(nullptr, 0, 0, true);
+                setWindowLayer(gadgets.pixels.empty() ? nullptr : gadgets.pixels.data(), gadgets.width, gadgets.height, true);
             }
             layerStale = false;
         }
@@ -2452,6 +2465,10 @@ int main(int argc, char **argv) {
                             "whether it answers with its recording; Coin's recording keys.",
                             false});
         mc.pages.push_back({hitboxes::kPage, kTrainingPage, "Hit boxes drawn over the picture: each kind on or off, and its colour.", false});
+        // (the Gadgets page under Display: framed panels in the margins beside the picture, port/gadgets.h)
+        mc.pages.push_back({kGadgetsPage, recomp::layout::kDisplay,
+                            "Framed panels in the space a wide window leaves at the picture's sides: the game's speed "
+                            "(slowdown) graph, this machine's FPS graph, and the controls held."});
         // (no Board page: the board's settings are the launcher's, a card on the game's page)
 #ifndef __ANDROID__
         mc.pages.push_back({"Arcade monitor", "Display", "A CRT at the game's own resolution: set on the launcher."});
@@ -3395,8 +3412,9 @@ int main(int argc, char **argv) {
                            static_cast<double>(SDL_GetTicks()) / 1000.0);
             int ow = 0, oh = 0;
             SDL_GetWindowSizeInPixels(window, &ow, &oh);
-            // (the side art, in the window's layer)
-            if (sideArt.Frame(place(), ow, oh, 0, 0)) {
+            // (below the gadgets' panels where they are on too, so that neither is over the other)
+            const bool panels = !gadgets.pixels.empty();
+            if (sideArt.Frame(place(), ow, oh, panels ? gadgets.bottom[0] : 0, panels ? gadgets.bottom[1] : 0)) {
                 layerStale = true;
             }
         } else if (sideArt.Off()) {
@@ -4739,6 +4757,7 @@ int main(int argc, char **argv) {
     uint64_t fpsFrom = SDL_GetTicksNS();
     unsigned fpsFrames = 0;
     double fpsRate = 0;
+    uint64_t lastShownAt = 0;
     // The open menu answers a finger itself, the touch controls on or off (with them off and no gamepad, it is the only
     // way back to them): a finger put down on it chooses the row under it, lifted where it went down does what a click
     // does there, and slid up or down moves through the rows a row at a time. A finger on one of the touch controls'
@@ -5665,6 +5684,17 @@ int main(int argc, char **argv) {
             } else {
                 drawMenu();
             }
+            // (the gadgets beside the picture: port/gadgets.h)
+            if (AnyGadget(features)) {
+                int ow = 0, oh = 0;
+                SDL_GetWindowSizeInPixels(window, &ow, &oh);
+                if (gadgets.Frame(ThisGame(), *board, board->inputs[0], static_cast<int>((60 - lateFrames) * 100 / 60), place(), ow, oh, features,
+                                  overlayOpacity(), false)) {
+                    layerStale = true;
+                }
+            } else if (gadgets.Off()) {
+                layerStale = true;
+            }
             followSideArt(); // (Side art and its rows changed in the menu: seen at once, beside it)
             show(shown, frozenW, frozenH);
             SDL_Delay(16);
@@ -6443,6 +6473,17 @@ int main(int argc, char **argv) {
                 netScreen.Match(hud, *net, localIn, on("online_ping"), on("online_delay"), on("online_stats"), on("online_hide_names"), on("online_hide_streak"), tick,
                                 overlayOpacity());
             }
+            // (the gadgets beside the picture: port/gadgets.h)
+            if (AnyGadget(features)) {
+                int ow = 0, oh = 0;
+                SDL_GetWindowSizeInPixels(window, &ow, &oh);
+                if (gadgets.Frame(ThisGame(), *board, board->inputs[0], static_cast<int>((60 - lateFrames) * 100 / 60), place(), ow, oh, features,
+                                  overlayOpacity())) {
+                    layerStale = true;
+                }
+            } else if (gadgets.Off()) {
+                layerStale = true;
+            }
             followSideArt();
             const bool changed = hud.Changed();
             if (changed) {
@@ -6510,6 +6551,14 @@ int main(int argc, char **argv) {
         presentPicture();
         if (paced && shading) {
             shading->Wait(); // (the screen's refresh is what paces the game)
+        }
+        {
+            const uint64_t shownAt = SDL_GetTicksNS();
+            const bool atPace = frameCounted && !fast && speed == recomp::layout::kFull && !unseen &&
+                                !(stopAfter && !realTime) && !rewinding && !replayRun.skipTo;
+            const double targetMs = std::chrono::duration<double, std::milli>(frameTime).count();
+            gadgets.HostFrame(atPace && lastShownAt ? static_cast<double>(shownAt - lastShownAt) / 1e6 : 0.0, targetMs, fpsRate);
+            lastShownAt = atPace ? shownAt : 0;
         }
         fpsFrames++;
         if (const uint64_t now = SDL_GetTicksNS(); now - fpsFrom >= 500000000ull) {
@@ -6735,6 +6784,17 @@ int main(int argc, char **argv) {
                 if (k == 'w') {
                     windowShotNow = test.shot + "-window-" + std::to_string(++windowShotsTaken) + ".png";
                     drawMenu();
+                    // (the gadgets beside the picture: port/gadgets.h)
+                    if (AnyGadget(features)) {
+                        int ow = 0, oh = 0;
+                        SDL_GetWindowSizeInPixels(window, &ow, &oh);
+                        if (gadgets.Frame(ThisGame(), *board, board->inputs[0], static_cast<int>((60 - lateFrames) * 100 / 60), place(), ow, oh,
+                                          features, overlayOpacity(), false)) {
+                            layerStale = true;
+                        }
+                    } else if (gadgets.Off()) {
+                        layerStale = true;
+                    }
                     followSideArt();
                     show(shown, frozenW, frozenH);
                     windowShotNow.clear();
