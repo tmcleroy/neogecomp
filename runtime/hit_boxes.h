@@ -43,6 +43,11 @@ inline const KindInfo &Kind(HitBox::Kind kind) {
         {"hit_box_throwable", "Throwable boxes", "Where each fighter can be thrown from.", 8},
         {"hit_box_shot_hurt", "Projectile hurt boxes", "Where a projectile can be hit by another one.", 5},
         {"hit_box_shot_attack", "Projectile attacks", "A projectile's attack.", 2},
+        {"hit_box_ship", "Player", "The ship's true hit box: what a bullet or enemy body must touch.", 0},
+        {"hit_box_bullet", "Enemy bullets", "Each enemy bullet's hit box.", 1},
+        {"hit_box_body", "Enemies", "Enemy bodies that hurt the ship and take player shots.", 2},
+        {"hit_box_shot", "Player shots", "The player's shots, as the game tests them against enemies.", 5},
+        {"hit_box_ground", "Ground enemies", "Ground enemies that take player shots without colliding with the ship.", 4},
     };
     return kinds[kind];
 }
@@ -92,6 +97,10 @@ inline bool Style(HitBox::Kind kind, int choice, uint32_t &fill, uint32_t &edge)
     }
     switch (kind) {
     case HitBox::Push: case HitBox::Throwable: fill = 0x28000000u | rgb, edge = 0xC0000000u | rgb; break; // (faint)
+    case HitBox::Ship: fill = 0xC0000000u | rgb, edge = 0xFF000000u; break;     // (solid, black edge)
+    case HitBox::Bullet: fill = 0xFF000000u | rgb, edge = 0xFFFFFFFFu; break;   // (solid, white edge)
+    case HitBox::Shot: fill = 0x60000000u | rgb, edge = 0xD0000000u | rgb; break;
+    case HitBox::Body: case HitBox::Ground: fill = 0x50000000u | rgb, edge = 0xE0000000u | rgb; break;
     default: fill = 0x48000000u | rgb, edge = 0xF0000000u | rgb; break; // (see-through, a solid edge)
     }
     return true;
