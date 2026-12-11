@@ -125,9 +125,9 @@ target_link_libraries(romset-test neogecomp_machine neogecomp_gen neogecomp_game
 
 # The game's own sources (its features and what they do)
 file(GLOB GAME_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/games/${GAME}/src/*.cpp)
-# (runtime/fight.cpp: fighting games; runtime/beat.cpp: beat-'em-ups; runtime/shmup.cpp: shoot-'em-ups)
+# (runtime/fight.cpp: fighting games; runtime/beat.cpp: beat-'em-ups; runtime/shmup.cpp: shoot-'em-ups; runtime/runngun.cpp: run-and-guns)
 add_library(neogecomp_game STATIC ${GAME_SOURCES} runtime/features.cpp runtime/board_settings.cpp runtime/fight.cpp
-    runtime/beat.cpp runtime/shmup.cpp
+    runtime/beat.cpp runtime/shmup.cpp runtime/runngun.cpp
             recomp-common/settings.cpp recomp-common/menu.cpp)
 target_link_libraries(neogecomp_game PUBLIC neogecomp_machine neogecomp_game_config) # (runtime/board_settings.cpp: game.cfg)
 # The Run-ahead row's settings kept by name (tests/run_ahead_settings_test.cpp): built only when asked for

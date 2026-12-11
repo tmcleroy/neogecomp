@@ -71,6 +71,17 @@ A shoot-'em-up gives `runtime/shmup.h`'s `Facts` and returns `shmup::MakeGame(Fa
 | Start at stage, **Straight to the boss**, and **Begin at the stage** (runs unseen with the ship out of harm to the stage's start or its boss) | `stages`, `start` hook (reading `shmup::TargetStage`), `stage`, `inStage`, `bossOn`, `unseenTo` |
 | Cheats page: Invincibility, Infinite ships, Infinite bombs, and Max power | `invincible`, `infiniteShips`, `infiniteBombs`, `maxPower` |
 
+### Run-and-guns (`runtime/runngun.h`)
+
+A run-and-gun returns `runngun::MakeGame(facts)` from `games/<id>/src/game.cpp`, filling `runngun::Facts` (`games/shocktro` is the first example):
+
+| Feature | Facts to fill |
+| --- | --- |
+| Start at stage, **Straight to the boss**, and **Begin at the stage** (runs unseen with the player out of harm to the stage's start or its boss) | `stages`, `start` hook (reading `runngun::TargetStage`), `stage`, `inStage`, `bossOn`, `unseenTo` |
+| Hit boxes with customisable colours (`Training mode → Hit boxes`): Player, Enemy bullets, Enemies, Player shots, and Ground enemies (where applicable) | `boxes`, `boxKinds` (`runtime/hit_boxes.h`) |
+| Cheats page: Invincibility / Infinite health, Infinite lives, Infinite bombs, and Infinite time | `invincible`, `infiniteHealth`, `infiniteLives`, `infiniteBombs`, `infiniteTime` |
+| Score attack (`Alternative modes → Start score attack`): one player, one credit, no continues, no cheats, saved best score (`score_attack.txt`) with HUD readout | `inGame`, `score`, `unseenTo` (`stage == -1`) |
+
 ### Other genres
 
 A game can come in before its genre's feature set is decided: its `games/<id>/src/game.cpp` returns

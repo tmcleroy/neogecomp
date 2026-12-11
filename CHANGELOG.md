@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Shock Troopers** (`shocktro`) and the run-and-gun feature set (`runtime/runngun.h`): Start at stage (all 16 stages across Jungle, Mountain, Valley and Final Stage, with Begin at the stage), Hit boxes (player, enemies, enemy bullets and player shots, with customisable colours), Cheats (invincibility, infinite health, infinite lives, infinite bombs, infinite time) and Score attack (one credit, no continues, no cheats, saved best score)
 - **Strikers 1945 Plus** (`s1945p`, CMC42 cartridge) and the shoot-'em-up feature set (`runtime/shmup.h`): Hit boxes (ship, enemy bullets, enemies, player shots and ground enemies, with customisable colours), Start at stage (and Begin at the stage) with Straight to the boss, and Cheats (invincibility, infinite ships, infinite bombs, max power)
 - **Sengoku 3** (`sengoku3`, CMC42 cartridge) and the beat-'em-up feature set (`runtime/beat.h`): Start at stage (and Begin at the stage), Cheats (infinite health, infinite lives, infinite time) and Score attack (one credit, no continues, no cheats, saved best score)
 
