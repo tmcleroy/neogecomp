@@ -9,6 +9,7 @@
 
 #include <zlib.h>
 
+#include <cctype>
 #include <dirent.h>
 #include <sstream>
 #include <string>
@@ -74,6 +75,18 @@ struct Source {
         }
         for (Source &parent : parents) {
             if (parent.Find(crc, size, data)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    // A file matching `name` (case-insensitive basename) and exact `size` (for optional ROMs such as aes.rom)
+    bool FindByName(const char *name, uint64_t size, std::vector<uint8_t> &data) {
+        if (FindByNameHere(name, size, data)) {
+            return true;
+        }
+        for (Source &parent : parents) {
+            if (parent.FindByName(name, size, data)) {
                 return true;
             }
         }
@@ -171,6 +184,33 @@ struct Source {
             if (f.crc == crc) {
                 data = std::move(bytes);
                 data.resize(size);
+                return true;
+            }
+        }
+        return false;
+    }
+    static bool SameBaseName(const std::string &path, const char *want) {
+        const size_t slash = path.find_last_of("/\\");
+        const std::string base = slash == std::string::npos ? path : path.substr(slash + 1);
+        size_t i = 0;
+        for (; i < base.size() && want[i]; i++) {
+            if (std::tolower(static_cast<unsigned char>(base[i])) != std::tolower(static_cast<unsigned char>(want[i]))) {
+                return false;
+            }
+        }
+        return i == base.size() && want[i] == '\0';
+    }
+    bool FindByNameHere(const char *name, uint64_t size, std::vector<uint8_t> &data) {
+        if (isZip) {
+            for (const recomp::Archive::Entry &e : zip.entries) {
+                if (e.size == size && SameBaseName(e.name, name)) {
+                    return zip.Read(e, data);
+                }
+            }
+            return false;
+        }
+        for (const Plain &f : files) {
+            if (f.size == size && SameBaseName(f.path, name) && ReadWholeFile(f.path, data)) {
                 return true;
             }
         }

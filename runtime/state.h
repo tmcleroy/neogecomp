@@ -33,6 +33,9 @@ public:
     bool Ok() const {
         return m_ok;
     }
+    void Fail() {
+        m_ok = false;
+    }
     void Bytes(void *p, size_t size) {
         if (m_saving) {
             const uint8_t *bytes = static_cast<const uint8_t *>(p);

@@ -195,6 +195,11 @@ namespace {
              "are run unseen and unheard, as fast as the machine goes, and the picture comes with the title. Nothing of the "
              "game is changed, only not shown. The whole boot: shown as the board does it.",
              0, {"Straight to the title", "The whole boot"}},
+            {"system_mode", "Game", "System mode",
+             "MVS (arcade): the Neo Geo arcade board (sp-s2.sp1), the default and always used online. AES (home console): boots "
+             "with an AES home BIOS (neo-epo.bin, neo-po.bin or aes.rom) from neogeo.zip for console-exclusive menus, versus, "
+             "practice and difficulty options; the Coin button acts as Select. Falls back to MVS if no AES BIOS is found.",
+             0, {"MVS (arcade)", "AES (home console)"}, {"mvs", "aes"}},
             // (sound_filter: port/sound_filter.h, in the frontend; only what is heard, so it is each player's own online)
             {"sound_filter", "Sound", "Sound filter",
              "Softens the board's sound: what the sound chips hand over can be harsh in the treble, a hiss and grit that "

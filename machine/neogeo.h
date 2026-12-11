@@ -44,9 +44,17 @@ public:
 
     // The set's (loaded by runtime/romset.cpp; big-endian as the 68000 sees it)
     std::vector<uint8_t> program; // all of the cartridge's P ROMs, the first MB at 000000
-    std::vector<uint8_t> bios;    // the MVS BIOS (128 KB)
+    std::vector<uint8_t> bios;    // the active BIOS (128 KB: MVS or AES)
+    std::vector<uint8_t> mvsBios; // the MVS BIOS (128 KB, sp-s2.sp1)
+    std::vector<uint8_t> aesBios; // optional AES home console BIOS (128 KB: neo-epo.bin, neo-po.bin or aes.rom)
     std::vector<uint8_t> sprites, fix, boardFix, m1, boardM1, adpcmA, adpcmB;
     std::string setName;
+    // System mode: false = MVS (arcade, default), true = AES (home console, requires an AES BIOS in neogeo.zip)
+    bool aes = false;
+    bool HasAesBios() const {
+        return !aesBios.empty();
+    }
+    void SelectBios();
 
     std::vector<uint8_t> ram;     // 64 KB
     std::vector<uint8_t> backup;  // 64 KB of battery RAM (kept in the saves folder)

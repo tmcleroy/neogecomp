@@ -87,6 +87,9 @@ namespace {
         uint32_t crc, size;
     };
     constexpr BoardRom kBios{"sp-s2.sp1", 0x9036d879, 0x20000};
+    // Optional AES (home console) BIOS ROMs from MAME's neogeo set (Export English preferred, then Japan; or a 128 KB aes.rom)
+    constexpr BoardRom kAesBiosExport{"neo-epo.bin", 0xd27a71f1, 0x20000};
+    constexpr BoardRom kAesBiosJapan{"neo-po.bin", 0x16d0c132, 0x20000};
     constexpr BoardRom kBoardFix{"sfix.sfix", 0xc2ea0cfd, 0x20000};
     constexpr BoardRom kBoardSound{"sm1.sm1", 0x94416d67, 0x20000};
     constexpr BoardRom kZoom{"000-lo.lo", 0x5a86cff2, 0x20000};
@@ -190,10 +193,23 @@ bool LoadSet(const std::string &where, const GameConfig &config, NeoGeo &board, 
             }
             return true;
         };
-        if (!boardRom(kBios, board.bios) || !boardRom(kBoardFix, board.boardFix) || !boardRom(kBoardSound, board.boardM1)) {
+        if (!boardRom(kBios, board.mvsBios) || !boardRom(kBoardFix, board.boardFix) || !boardRom(kBoardSound, board.boardM1)) {
             continue;
         }
-        SwapWords(board.bios.data(), board.bios.size());
+        SwapWords(board.mvsBios.data(), board.mvsBios.size());
+        // Optional AES (home console) BIOS: Export (neo-epo.bin), Japan (neo-po.bin), or a 128 KB aes.rom by name
+        board.aesBios.clear();
+        if (source.FindAny(kAesBiosExport.crc, board.aesBios) && board.aesBios.size() >= kAesBiosExport.size) {
+            board.aesBios.resize(kAesBiosExport.size);
+            SwapWords(board.aesBios.data(), board.aesBios.size());
+        } else if (source.FindAny(kAesBiosJapan.crc, board.aesBios) && board.aesBios.size() >= kAesBiosJapan.size) {
+            board.aesBios.resize(kAesBiosJapan.size);
+            SwapWords(board.aesBios.data(), board.aesBios.size());
+        } else if (source.FindByName("aes.rom", kBios.size, board.aesBios)) {
+            SwapWords(board.aesBios.data(), board.aesBios.size());
+        } else {
+            board.aesBios.clear();
+        }
         std::vector<uint8_t> zoom;
         if (!boardRom(kZoom, zoom)) {
             continue;

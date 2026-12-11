@@ -40,7 +40,7 @@ struct Hw {
     // Online play: the most frames run on guessed controls before the game waits for the other side (port/netplay.h;
     // a frame run again is cheap: well under a millisecond)
     static constexpr int kNetMostAhead = 8;
-    static constexpr const char *kStateHeader = "neogecomp neogeo state 4 ";
+    static constexpr const char *kStateHeader = "neogecomp neogeo state 5 ";
 
     std::unique_ptr<NeoGeo> &board; // (the program's: made anew at a reset)
     GpuNeo gpu;

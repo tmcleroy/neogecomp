@@ -131,7 +131,7 @@ constexpr const char *kInLauncher[] = {
 };
 // ... and those both have: the shader, chosen in the menu while playing and on the launcher's Settings page, where
 // Your own's preset is chosen from the shaders folder it opens (a tester, 2026-12-07: "impossible to find" there)
-constexpr const char *kInBoth[] = {"shader", "slowdown", "start_in", "online_stats"};
+constexpr const char *kInBoth[] = {"shader", "slowdown", "start_in", "online_stats", "system_mode"};
 bool InGameMenu(const recomp::FeatureInfo &feature) {
     const std::string name = feature.name, category = feature.category;
     if (category == recomp::layout::kBoard || category == "Arcade monitor") {
@@ -146,7 +146,7 @@ const char *const kOnlineTrainingRows[] = {"training_clock", "training_health", 
 // The order a page's rows come in: those most often changed first (the rest after them, as the game lists them)
 int MenuRank(const std::string &name) {
     static const char *const kOrder[] = {
-        "free_play", "slowdown", "start_in", "run_ahead", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
+        "free_play", "system_mode", "slowdown", "start_in", "run_ahead", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
         "shader", "aspect", "scaling", "overlay_opacity", "fps_counter", "input_lag", "speed_readout", "gadgets", // Display
         "sound_filter",                                                                              // Sound
         "training_clock", "training_health", "training_power", "training_combo", "training_history", "input_display",
@@ -472,15 +472,26 @@ struct Controls {
         uint32_t system = scriptedSystem;
         system |= (p1 & port::kStartBit) ? kSysStart1 : 0;
         system |= (p2 & port::kStartBit) ? kSysStart2 : 0;
-        // (a coin is a pulse a few frames long, however long the button is held)
-        const bool coin = ((p1 | p2) & port::kCoinBit) != 0;
-        if (coin && !coinHeld) {
-            coinFrames = 4;
-        }
-        coinHeld = coin;
-        if (coinFrames > 0) {
-            coinFrames--;
-            system |= kSysCoin1;
+        // (in AES home console mode, Coin is the controller's Select button, held directly; in MVS, a 4-frame coin pulse)
+        if (board->aes) {
+            if (p1 & port::kCoinBit) {
+                system |= NeoGeo::kSelect1;
+            }
+            if (p2 & port::kCoinBit) {
+                system |= NeoGeo::kSelect2;
+            }
+            coinHeld = false;
+            coinFrames = 0;
+        } else {
+            const bool coin = ((p1 | p2) & port::kCoinBit) != 0;
+            if (coin && !coinHeld) {
+                coinFrames = 4;
+            }
+            coinHeld = coin;
+            if (coinFrames > 0) {
+                coinFrames--;
+                system |= kSysCoin1;
+            }
         }
         const bool test = keys[SDL_SCANCODE_F2];
         if (test && !testHeld) {
@@ -1020,9 +1031,11 @@ int main(int argc, char **argv) {
     // window and the picture's whole path are made for one or the other, so a change in the menu waits for the next
     // start (said when it is made). --software chooses Software whatever the setting says
     const size_t rendererAt = FeatureIndex("renderer");
+    const size_t systemModeAt = FeatureIndex("system_mode");
+    const bool aesAtStart = !online.wanted && systemModeAt < features.size() && features[systemModeAt] == 1 && board->HasAesBios();
     // Start in (Training: the game's command begun at once, as the menu's Start training), unless the program was
-    // started for something else: online play, a replay, a state, a check's own command
-    if (ThisGame().startCommand && !online.wanted && !replayPlayAt && !replayRecordAt && startState.empty() && !commandAt &&
+    // started for something else: online play, AES home console mode, a replay, a state, a check's own command
+    if (ThisGame().startCommand && !online.wanted && !aesAtStart && !replayPlayAt && !replayRecordAt && startState.empty() && !commandAt &&
         !beginNowAt) {
         if (const int which = ThisGame().startCommand(features); which >= 0) {
             commandAt = 1;
@@ -1231,6 +1244,16 @@ int main(int argc, char **argv) {
             }
         }
     };
+    bool aesMissingAtStart = false;
+    if (!online.wanted && systemModeAt < features.size() && features[systemModeAt] == 1) {
+        if (board->HasAesBios()) {
+            board->aes = true;
+            board->Reset();
+        } else {
+            aesMissingAtStart = true;
+            fprintf(stderr, "system mode: AES chosen, but no AES BIOS (neo-epo.bin, neo-po.bin or aes.rom) was found; starting in MVS mode\n");
+        }
+    }
     Hw::StartCpu(*board);
 
 #ifdef __ANDROID__
@@ -1977,6 +2000,10 @@ int main(int argc, char **argv) {
         noteFrames = 90;
     };
     int rendererNoted = rendererAtStart; // (the Renderer setting as last seen: a change in the menu is said once)
+    int systemModeNoted = systemModeAt < features.size() ? features[systemModeAt] : 0;
+    if (aesMissingAtStart) {
+        say("NO AES BIOS FOUND - MVS MODE");
+    }
     const bool toolTimes = getenv("NEOGECOMP_TOOL_TIMES") != nullptr;
     auto timed = [&](const char *what, auto &&fn) {
         const auto t0 = std::chrono::steady_clock::now();
@@ -3616,11 +3643,15 @@ int main(int argc, char **argv) {
         hw.ToolsLost();
         booting = false;
     }
-    auto resetBoard = [&]() {
+    auto resetBoard = [&](bool forceMvs = false) {
         aheadForget(); // (frames run ahead are not the new board's)
         std::string why;
         auto fresh = std::make_unique<Board>();
         if (LoadSet(romFolder, config, *fresh, why)) {
+            if (!forceMvs && systemModeAt < features.size() && features[systemModeAt] == 1 && fresh->HasAesBios()) {
+                fresh->aes = true;
+                fresh->Reset();
+            }
             saveScores();
             scores.BoardMade();
             hw.CarryOver(*fresh);
@@ -3941,8 +3972,10 @@ int main(int argc, char **argv) {
         const std::vector<int> &theirs = net ? net->TheirFeatures() : none;
         forced[0] = Autofire(players[0] & kBoardBits, boardFrame, me == 0 ? features : theirs);
         forced[1] = Autofire(players[1] & kBoardBits, boardFrame, me == 1 ? features : theirs);
+        const uint32_t coin1 = board->aes ? NeoGeo::kSelect1 : NeoGeo::kCoin1;
+        const uint32_t coin2 = board->aes ? NeoGeo::kSelect2 : NeoGeo::kCoin2;
         forced[2] = ((players[0] & port::kStartBit) ? kSysStart1 : 0u) | ((players[1] & port::kStartBit) ? kSysStart2 : 0u) |
-                    ((players[0] & port::kCoinBit) ? kSysCoin1 : 0u) | ((players[1] & port::kCoinBit) ? kSysCoin2 : 0u);
+                    ((players[0] & port::kCoinBit) ? coin1 : 0u) | ((players[1] & port::kCoinBit) ? coin2 : 0u);
     };
     auto matchHash = [&]() {
         const uint64_t h = board->StateHash();
@@ -4064,7 +4097,8 @@ int main(int argc, char **argv) {
         }
         const uint32_t bits = ((controls.HeldNow(pad) & ~controls.heldOver[pad]) | controls.scripted[pad]);
         held[static_cast<size_t>(side)] = Autofire(bits & kBoardBits, board->frame, features) & ~static_cast<uint32_t>(kInRapidShot);
-        const uint32_t start = side == 0 ? kSysStart1 : kSysStart2, coin = side == 0 ? kSysCoin1 : kSysCoin2;
+        const uint32_t start = side == 0 ? NeoGeo::kStart1 : NeoGeo::kStart2;
+        const uint32_t coin = side == 0 ? (board->aes ? NeoGeo::kSelect1 : NeoGeo::kCoin1) : (board->aes ? NeoGeo::kSelect2 : NeoGeo::kCoin2);
         held[2] &= ~(start | coin);
         held[2] |= ((bits & port::kStartBit) ? start : 0u) | ((bits & port::kCoinBit) ? coin : 0u);
     };
@@ -4359,7 +4393,7 @@ int main(int argc, char **argv) {
             hostedFromMenu = true;
             setHostRow(false);
         }
-        resetBoard();
+        resetBoard(true);
     };
     // (Reset game, either player's, from the match's menu: both sides at the same frame, from the same board made anew and
     // run to the title as a match begins; Netplay::AskReset)
@@ -4372,7 +4406,7 @@ int main(int argc, char **argv) {
         if (training) {
             ThisGame().trainingTogether();
         }
-        resetBoard();
+        resetBoard(true);
         bootUnseen(net.get());
         if (training) {
             const uint32_t *forcedBefore = controls.forced;
@@ -5450,6 +5484,20 @@ int main(int argc, char **argv) {
                 say("RENDERER: WHEN THE GAME STARTS AGAIN"); // (the menu's change, used at the next start)
             }
         }
+        if (!net && systemModeAt < features.size() && features[systemModeAt] != systemModeNoted) {
+            systemModeNoted = features[systemModeAt];
+            if (systemModeNoted == 1) {
+                if (board->HasAesBios()) {
+                    resetBoard();
+                    say("AES (HOME CONSOLE) MODE");
+                } else {
+                    say("NO AES BIOS IN NEOGEO.ZIP");
+                }
+            } else if (board->aes) {
+                resetBoard();
+                say("MVS (ARCADE) MODE");
+            }
+        }
         if (beginNowAt && frameCount == beginNowAt) {
             beginNowAt = 0;
             beginWanted = true;
@@ -5623,7 +5671,7 @@ int main(int argc, char **argv) {
                         }
                         net.reset(); // (the socket closed: the port is free again)
                         if (settings.hosting) {
-                            resetBoard();
+                            resetBoard(true);
                         }
                         netBegin(settings);
                     } else {
