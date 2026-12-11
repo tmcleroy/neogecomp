@@ -344,6 +344,7 @@ int main(int argc, char **argv) {
                late.net->Set().Winner(), late.net->Rematches());
         Expect(host.net->Rematches() > 0, "a set was won and a rematch made in the match");
         Expect(host.net->Viewers() == 1, "the host has the one viewer left");
+        Expect(guest.net->SpectatorCount() == 1 && host.net->SpectatorCount() == 1, "the guest is told the host's spectator count in its controls");
     }
     printf("%s\n", failed ? "FAILED" : "all ok");
     return failed ? 1 : 0;

@@ -1236,6 +1236,10 @@ bool Netplay::Introduce(uint64_t now, std::string &error) {
             // (a player invited from the waiting room: ids, hex digits)
             if (!settings.invite.empty()) {
                 listed += ",\"invite\":\"" + settings.invite + "\",\"from\":\"" + settings.from + "\"";
+                // (the match's set, for the invitation to say: "Casual", "FT3"... letters and digits only)
+                if (!settings.set.empty() && settings.set.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ") == std::string::npos) {
+                    listed += ",\"set\":\"" + settings.set + "\"";
+                }
             }
             ask("POST", "/v1/host", "{" + again + about + listed + (settings.spectators ? ",\"spectators\":true" : "") + ",\"addresses\":" + Addresses() + "}");
         } else {
@@ -1330,6 +1334,11 @@ bool Netplay::Introduce(uint64_t now, std::string &error) {
             }
             if (answer.status == 200 && invitation.empty()) {
                 invitation = JsonText(answer.body, "invite");
+                if (invitation == "crossed") {
+                    crossed = JsonText(answer.body, "join");
+                    fprintf(stderr, "online: %s had invited this player too: joining their match %s instead\n",
+                            settings.inviteName.empty() ? "the invited player" : Printable(settings.inviteName, kNameMost).c_str(), crossed.c_str());
+                }
             }
             if (answer.status == 404) {
                 // (the code has run out (30 minutes): the same one had again, for whoever was given it, and asked on)
@@ -2079,6 +2088,7 @@ void Netplay::SendInputs() {
         out.U32(static_cast<uint32_t>(it->first));
         out.Text(it->second);
     }
+    out.U8(static_cast<uint8_t>(std::min<size_t>(settings.hosting ? viewers.size() : 0, 255))); // (hosting: the spectators)
     Send(out.out);
 }
 
@@ -2169,8 +2179,12 @@ void Netplay::Take(const uint8_t *data, size_t size) {
         at = in.U32();
         text = in.Text();
     }
+    const int spectators = in.U8();
     if (!in.ok) {
         return;
+    }
+    if (!settings.hosting) {
+        spectatorsSaid = spectators;
     }
     // (a Reset game asked for in the epoch this side is in; one of another is stale, or the other side's is ahead and
     // comes again when this side has done the one before it; it stays once it has come, until the reset is done)

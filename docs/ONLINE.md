@@ -19,8 +19,10 @@ the sidebar). The launcher's **Online** page has it all, as in the user's other 
   you've set **Your name**, the match is also listed in the lobby under it until someone joins; without a name, only
   those you give the code to can join.
 - **Waiting room**: the other players whose Online page is open now, under their names. **Invite** one to a match in
-  any game: your game starts and hosts, and they see the invitation on their Online page, with **Accept** and
-  **Decline**.
+  any game: your game starts and hosts, and they see the invitation on their Online page, naming you, the game and the
+  match's set (a casual match, or a first-to-3, 5 or 10 set: your **Set format**), with **Accept** and **Decline**. If
+  you both press Invite on each other for the same game at about the same moment, the second one's game joins the
+  first one's match instead of hosting its own, so the two connect.
 
 Each game's own page has the same in its **Online** card. Nothing needs setting up on either router. The host is player
 1.
@@ -178,7 +180,7 @@ one match.
   isn't, watching stops and says so.
 - **The players are untouched**: a viewer's packets never change what a player's game waits for or rolls back to. A
   viewer that is silent for 10 seconds, or falls far behind, is let go; the match goes on. The host's game says "N
-  WATCHING".
+  SPECTATORS" at the top right, and the host's controls carry the count, so the players see it too (protocol 8).
 - **On the viewer's screen**: both players' names and win streaks, the set's score and its winner, and "SPECTATING";
   Esc asks **Stop watching?**. There is no chat, no ping and no menu.
 - **Chat**: not for viewers (cps2recomp's has one).

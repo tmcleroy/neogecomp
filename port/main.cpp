@@ -4510,7 +4510,21 @@ int main(int argc, char **argv) {
         }
         netOn = false;
     };
+    // (the match's set, for an invitation to say: the Set format's choice, "Casual", "FT3"...)
+    auto setLabel = [&]() -> std::string {
+        const size_t at = FeatureIndex("online_first_to");
+        if (at >= features.size()) {
+            return "";
+        }
+        for (const recomp::FeatureInfo &feature : OnlineFeatures()) {
+            if (feature.name == "online_first_to" && features[at] >= 0 && features[at] < static_cast<int>(feature.choices.size())) {
+                return feature.choices[static_cast<size_t>(features[at])];
+            }
+        }
+        return "";
+    };
     if (online.wanted) {
+        online.net.set = online.net.hosting ? setLabel() : "";
         netBegin(online.net);
     }
     // The player's own name for the lobby: --net-name's, else the launcher's Online page's (its launcher.ini, beside
@@ -5500,6 +5514,25 @@ int main(int argc, char **argv) {
             // (the wait for the other player; the match begins when Waiting says so)
             std::string why;
             const int state = netEnded.empty() ? net->Waiting(netGame, why) : 0;
+            if (state == 0 && net->Hosting() && !net->Crossed().empty() && !net->Found()) {
+                // (the invited player had invited this one to the same game at about the same moment: their match joined,
+                // this one let go, so that the two don't both wait for the other)
+                port::Netplay::Settings joining = online.net;
+                joining.hosting = false;
+                joining.address = net->Crossed();
+                joining.invite.clear();
+                joining.from.clear();
+                joining.inviteName.clear();
+                joining.set.clear();
+                joining.listed = false;
+                joining.spectators = false;
+                joining.renewCode.clear();
+                joining.renewSecret.clear();
+                online.net = joining;
+                net.reset(); // (the socket closed, and the service's question about the code no longer asked)
+                netBegin(online.net);
+                continue;
+            }
             if (state < 0 && hostedFromMenu) {
                 fprintf(stderr, "online: %s\n", why.c_str());
                 hostNote = "STOPPED HOSTING: " + why;
