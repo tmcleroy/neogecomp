@@ -40,7 +40,7 @@ struct Hw {
     // Online play: the most frames run on guessed controls before the game waits for the other side (port/netplay.h;
     // a frame run again is cheap: well under a millisecond)
     static constexpr int kNetMostAhead = 8;
-    static constexpr const char *kStateHeader = "neogecomp neogeo state 3 ";
+    static constexpr const char *kStateHeader = "neogecomp neogeo state 4 ";
 
     std::unique_ptr<NeoGeo> &board; // (the program's: made anew at a reset)
     GpuNeo gpu;
@@ -111,6 +111,9 @@ struct Hw {
         }
     }
     void SelfTest() {}
+    void SetTiming(int choice) {
+        board->SetCpuSpeed(choice ? NeoGeo::kOverclock : 1);
+    }
     // (GPU only) the window in real pixels; and a picture made by the program (the menu) shown
     // (GPU only) the window drawn into from now on; none while the picture goes through a shader (port/shading.h)
     bool SetWindow(SDL_Window *window) {
@@ -233,14 +236,13 @@ struct Hw {
     void BeforeFrame() {
         picturesBefore = board->pictures;
     }
-    // After the board's frame: its picture drawn by the GPU. True: the game gave the sprite chip no new list this frame
-    // (it was late)
+    // After the board's frame: its picture drawn by the GPU. True: the game slowed down (was still busy at VBlank)
     bool AfterFrame(bool rewindOn) {
         if (rewindOn) {
             moments.Note();
         }
         Render();
-        return board->pictures == picturesBefore;
+        return board->frameLate;
     }
     // --check-video: the GPU's picture against the software model's, pixel for pixel
     void CheckFrame(uint64_t) {}

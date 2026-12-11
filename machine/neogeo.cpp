@@ -58,17 +58,22 @@ void NeoGeo::Reset() {
     // first frame is that frame's last 264 lines: the 68000 starts that much less into it)
     {
         const uint64_t release = kPowerOnRelease;
-        cpu.cycles = release + kResetCycles;
+        const int speed = std::max(cpuSpeed, 1);
+        cpu.cycles = (release + kResetCycles) * static_cast<uint64_t>(speed);
         LspcRestart(release);
         sound.Reset(release, true); // (the Z80 starts as the reset is let go)
+        m_activeCpuSpeed = speed;
     }
     cpu.Reset(true);
     cpu.irqSync = kIrqDelay;
     cpu.fixedInterruptTime = kInterruptTime;
-    cpu.accessWait = portWait ? &NeoGeo::PortWait : nullptr;
+    cpu.accessWait = (cpuSpeed == 1 && portWait) ? &NeoGeo::PortWait : nullptr;
     cpu.accessWaitBoard = this;
+    m_cpuFrameStart = 0;
+    m_cpuLineStart = 0;
     frame = 0;
     pictures = 0;
+    frameLate = false;
     UpdateIrq();
 }
 
@@ -77,7 +82,7 @@ void NeoGeo::SoftReset() {
     if (getenv("NEOGECOMP_LOG_RESET")) {
         fprintf(stderr, "watchdog reset at frame %llu (pc %06X)\n", static_cast<unsigned long long>(frame), cpu.pc);
     }
-    const uint64_t now = cpu.cycles;
+    const uint64_t now = BoardTime(cpu.cycles);
     l.cartVectors = 0;
     l.backupUnlocked = 0;
     l.timerIrq = l.vblankIrq = 0;
@@ -92,7 +97,7 @@ void NeoGeo::SoftReset() {
     sound.UseBoardRom(true);
     sound.Reset(now);
     cpu.Reset(false);
-    cpu.cycles = std::max(cpu.cycles, l.lineStart + kResetCycles);
+    cpu.cycles = std::max(cpu.cycles, m_cpuLineStart + kResetCycles * static_cast<uint64_t>(m_activeCpuSpeed));
     LspcRestart(l.lineStart - l.frameStart);
     l.frameLength = static_cast<uint32_t>(l.lineStart - l.frameStart + kPowerOnCycles + static_cast<uint64_t>(kPowerOnLines) * kLineCycles);
     UpdateIrq();
@@ -160,16 +165,17 @@ uint16_t NeoGeo::ReadWord(uint32_t a) {
         return static_cast<uint16_t>((~inputs[0] & 0xFF) << 8 | dips);
     case 0x32: {
         InputsRead();
-        sound.RunTo(cpu.ReadTime());
-        rtc.Advance(RtcTime(cpu.ReadTime()));
+        const uint64_t bt = BoardTime(cpu.ReadTime());
+        sound.RunTo(bt);
+        rtc.Advance(RtcTime(bt));
         const uint32_t held = system | systemHeld;
         uint8_t low = 0x18 | 0x07; // (coins 3 and 4 not fitted; a one- or two-slot board)
         if (held & kCoin1) low &= ~1;
         if (held & kCoin2) low &= ~2;
         if (held & kService) low &= ~4;
-        if (rtc.Tp(RtcTime(cpu.ReadTime() + kReadSample))) low |= 0x40;
-        if (rtc.DataOut(RtcTime(cpu.ReadTime() + kReadSample))) low |= 0x80;
-        return static_cast<uint16_t>(sound.Answer(cpu.ReadTime()) << 8 | low);
+        if (rtc.Tp(RtcTime(bt + kReadSample))) low |= 0x40;
+        if (rtc.DataOut(RtcTime(bt + kReadSample))) low |= 0x80;
+        return static_cast<uint16_t>(sound.Answer(bt) << 8 | low);
     }
     case 0x34:
         InputsRead();
@@ -187,7 +193,7 @@ uint16_t NeoGeo::ReadWord(uint32_t a) {
     case 0x3C:
         // (the line counter moves on as the line begins: a read whose bus cycle starts there, in an instruction begun
         // before it, sees the new line)
-        return video.ReadRegister(a & 0x6, cpu.ReadTime() >= l.lineStart + kLineCycles);
+        return video.ReadRegister(a & 0x6, cpu.ReadTime() >= m_cpuLineStart + kLineCycles * static_cast<uint64_t>(m_activeCpuSpeed));
     default:
         return 0xFFFF;
     }
@@ -219,7 +225,7 @@ void NeoGeo::SystemLatch(uint32_t a) {
     case 1: l.cartVectors = static_cast<uint8_t>(on); break;
     case 5: // (the cartridge's fix tiles and sound driver, or the board's)
         video.s.useBoardFix = static_cast<uint8_t>(!on);
-        sound.RunTo(cpu.WriteTime());
+        sound.RunTo(BoardTime(cpu.WriteTime()));
         sound.UseBoardRom(!on);
         break;
     case 6: l.backupUnlocked = static_cast<uint8_t>(on); break;
@@ -233,7 +239,7 @@ void NeoGeo::IoControl(uint32_t a, uint8_t value) {
     switch (offset & 0x78) {
     case 0x08: l.cardBank = value & 7; break;
     case 0x18: l.outputs = value; break;
-    case 0x28: rtc.Write(value, RtcTime(cpu.WriteTime())); break;
+    case 0x28: rtc.Write(value, RtcTime(BoardTime(cpu.WriteTime()))); break;
     default: break; // (the controller select, the slot, the coin counters and lockouts)
     }
 }
@@ -277,13 +283,13 @@ void NeoGeo::Write8(uint32_t address, uint8_t value) {
     switch ((a >> 16) & 0xFE) {
     case 0x30:
         if (a & 1) {
-            l.watchdogFed = cpu.WriteTime();
+            l.watchdogFed = BoardTime(cpu.WriteTime());
             l.watchdogEdges = 0;
         }
         return;
     case 0x32:
         if (!(a & 1)) {
-            sound.RunTo(cpu.WriteTime());
+            sound.RunTo(BoardTime(cpu.WriteTime()));
             sound.Command(value);
         }
         return;
@@ -357,7 +363,11 @@ void NeoGeo::Write16(uint32_t address, uint16_t value) {
 // ---- the frame ----
 
 void NeoGeo::RunLine(int line) {
+    const int speed = std::max(cpuSpeed, 1);
+    m_activeCpuSpeed = speed;
+    const uint64_t lineCpuCycles = kLineCycles * static_cast<uint64_t>(speed);
     l.lineStart = l.frameStart + static_cast<uint64_t>(line) * kLineCycles;
+    m_cpuLineStart = m_cpuFrameStart + static_cast<uint64_t>(line) * lineCpuCycles;
     video.s.line = line;
     video.LineBegin();
     if (line == kWatchdogLine) {
@@ -371,7 +381,7 @@ void NeoGeo::RunLine(int line) {
         }
     }
     if (l.resetHeld) { // (the 68000 held in reset: the line goes by without it)
-        cpu.cycles = std::max(cpu.cycles, l.lineStart + kLineCycles);
+        cpu.cycles = std::max(cpu.cycles, m_cpuLineStart + lineCpuCycles);
         video.s.timerCount -= NeoVideo::kLinePixels;
         sound.RunTo(l.lineStart + kLineCycles);
         video.LineEnd(line, m_picture.data(), !noPicture);
@@ -381,56 +391,83 @@ void NeoGeo::RunLine(int line) {
     // (the vertical blank's interrupt: the lines go up as line kBlankLine begins, and the first instruction whose last
     // prefetch begins kIrqDelay cycles after that sees them, as fx68k does on the MiSTer core: so the CPU runs exactly
     // to there)
-    const int64_t blankLead = static_cast<int64_t>(l.blankAt) - static_cast<int64_t>(line) * static_cast<int64_t>(kLineCycles) + kIrqDelay;
-    bool blankRaise = l.blankPending && blankLead < static_cast<int64_t>(kLineCycles);
+    const int64_t blankBoard = static_cast<int64_t>(l.blankAt) - static_cast<int64_t>(line) * static_cast<int64_t>(kLineCycles);
+    const int64_t blankLead = blankBoard * speed + kIrqDelay;
+    bool blankRaise = l.blankPending && blankLead < static_cast<int64_t>(lineCpuCycles);
     for (;;) {
-        int64_t ev = kLineCycles;
+        int64_t ev = static_cast<int64_t>(lineCpuCycles);
         bool exact = false;
         if (blankRaise) {
             ev = std::max<int64_t>(blankLead, 0);
             exact = true;
         }
-        const int64_t timerAt = (video.s.timerCount + 1) * 2; // (the interrupt line follows a pixel later)
+        const int64_t timerAt = (video.s.timerCount + 1) * 2 * speed; // (the interrupt line follows a pixel later)
         if (timerAt < ev) {
             ev = std::max<int64_t>(timerAt, 0);
             exact = true;
         }
-        if (blankReload && NeoVideo::kVblankReloadPixel * 2 < ev) {
-            ev = NeoVideo::kVblankReloadPixel * 2;
+        if (blankReload && NeoVideo::kVblankReloadPixel * 2 * speed < ev) {
+            ev = NeoVideo::kVblankReloadPixel * 2 * speed;
             exact = true;
         }
-        cpu.Run(l.lineStart + static_cast<uint64_t>(ev), mode, exact);
-        const int64_t now = static_cast<int64_t>(cpu.cycles - l.lineStart);
+        cpu.Run(m_cpuLineStart + static_cast<uint64_t>(ev), mode, exact);
+        const int64_t now = static_cast<int64_t>(cpu.cycles - m_cpuLineStart);
         if (blankRaise && now >= blankLead) {
             blankRaise = false;
             l.blankPending = 0;
             l.vblankIrq = 1;
-            UpdateIrq(l.frameStart + l.blankAt);
+            UpdateIrq(m_cpuFrameStart + static_cast<uint64_t>(l.blankAt) * static_cast<uint64_t>(speed));
         }
-        if (blankReload && NeoVideo::kVblankReloadPixel * 2 <= now) {
+        if (blankReload && NeoVideo::kVblankReloadPixel * 2 * speed <= now) {
             blankReload = false;
             if (video.s.mode & 0x40) {
                 video.s.timerCount = NeoVideo::kVblankReloadPixel + static_cast<int64_t>(video.s.timerReload) + 1;
             }
         }
-        if ((video.s.timerCount + 1) * 2 <= now) {
+        if ((video.s.timerCount + 1) * 2 * speed <= now) {
             if (video.s.mode & 0x10) {
                 l.timerIrq = 1;
-                cpu.SetInterruptLevel(l.irq3 ? 3 : 2, l.lineStart + static_cast<uint64_t>(std::max<int64_t>((video.s.timerCount + 1) * 2, 0)));
+                cpu.SetInterruptLevel(
+                    l.irq3 ? 3 : 2,
+                    m_cpuLineStart + static_cast<uint64_t>(std::max<int64_t>((video.s.timerCount + 1) * 2 * speed, 0)));
             }
             // (without its reload the 32-bit counter wraps and expires again 2^32 pixels on)
             video.s.timerCount += (video.s.mode & 0x80) ? static_cast<int64_t>(video.s.timerReload) + 1 : int64_t{1} << 32;
         }
-        if (now >= static_cast<int64_t>(kLineCycles) && (video.s.timerCount + 1) * 2 > now && !blankReload) {
+        if (now >= static_cast<int64_t>(lineCpuCycles) && (video.s.timerCount + 1) * 2 * speed > now && !blankReload) {
             break;
         }
     }
     video.s.timerCount -= NeoVideo::kLinePixels;
     sound.RunTo(l.lineStart + kLineCycles);
     video.LineEnd(line, m_picture.data(), !noPicture);
+    // Slowdown detection: sample the 68000 at the end of line 238 and compare at the end of line 239 (just before
+    // VBlank at line 240). If the game finished on time, it is either STOPped or spinning in its VBlank wait loop
+    // (PC within a small loop, address registers unchanged, at most one data register changed).
+    if (line == NeoVideo::kBlankLine - 2) {
+        m_preBlankPc = cpu.pc;
+        std::memcpy(m_preBlankD, cpu.d, sizeof m_preBlankD);
+        std::memcpy(m_preBlankA, cpu.a, sizeof m_preBlankA);
+    } else if (line == NeoVideo::kBlankLine - 1) {
+        if (cpu.stopped) {
+            frameLate = false;
+        } else {
+            const int64_t pcDiff = std::abs(static_cast<int64_t>(cpu.pc) - static_cast<int64_t>(m_preBlankPc));
+            const bool aSame = std::memcmp(cpu.a, m_preBlankA, sizeof m_preBlankA) == 0;
+            int dDiff = 0;
+            for (int i = 0; i < 8; i++) {
+                if (cpu.d[i] != m_preBlankD[i]) {
+                    dDiff++;
+                }
+            }
+            frameLate = !(pcDiff <= 32 && aSame && dDiff <= 1);
+        }
+    }
 }
 
 void NeoGeo::RunFrame() {
+    const int speed = std::max(cpuSpeed, 1);
+    frameLate = false;
     for (int line = 0; line < NeoVideo::kLines; line++) {
         if (line == NeoVideo::kBlankLine) {
             if (video.s.mode & 0x40) {
@@ -441,14 +478,16 @@ void NeoGeo::RunFrame() {
         RunLine(line);
     }
     if (l.frameLength > kFrameCycles) { // (the LSPC2 started its count again: the frame's last stretch, all blank)
-        const uint64_t end = l.frameStart + l.frameLength;
-        cpu.Run(end, mode, false);
+        const uint64_t boardEnd = l.frameStart + l.frameLength;
+        const uint64_t cpuEnd = m_cpuFrameStart + static_cast<uint64_t>(l.frameLength) * static_cast<uint64_t>(speed);
+        cpu.Run(cpuEnd, mode, false);
         video.s.timerCount -= static_cast<int64_t>((l.frameLength - kFrameCycles) / 2);
-        sound.RunTo(end);
+        sound.RunTo(boardEnd);
     }
     video.FrameEnd();
     rtc.Advance(RtcTime(l.frameStart + l.frameLength));
     l.frameStart += l.frameLength;
+    m_cpuFrameStart += static_cast<uint64_t>(l.frameLength) * static_cast<uint64_t>(speed);
     l.frameLength = static_cast<uint32_t>(kFrameCycles);
     l.blankAt = static_cast<uint32_t>(NeoVideo::kBlankLine) * kLineCycles;
     l.blankPending = 1;
@@ -508,6 +547,8 @@ void NeoGeo::Serialize(Archive &ar) {
     sound.Serialize(ar);
     ar.Pod(rtc.s);
     ar.Pod(l);
+    ar.Pod(m_cpuFrameStart);
+    ar.Pod(m_cpuLineStart);
     ar.Pod(frame);
     ar.Pod(pictures);
     ar.Pod(systemHeld);

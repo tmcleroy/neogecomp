@@ -45,6 +45,14 @@ struct HitBox {
 constexpr const char *kModesPage = "Alternative modes", *kTrainingPage = "Training mode";
 // The training dummy's page, under Training mode
 constexpr const char *kDummyPage = "Dummy";
+// The Gadgets page, under Display: framed panels in the margins beside the picture (port/gadgets.h)
+constexpr const char *kGadgetsPage = "Gadgets";
+
+struct GadgetFeature {
+    std::string name, title, description;
+};
+const std::vector<GadgetFeature> &GadgetFeatures();
+bool AnyGadget(const std::vector<int> &values);
 
 // (Game::unseen's bits besides player 1's controls: player 1's Start and a coin, held that frame)
 constexpr int kUnseenStart = 1 << 16, kUnseenCoin = 1 << 17, kUnseenStart2 = 1 << 18;
@@ -163,7 +171,7 @@ const std::vector<recomp::FeatureInfo> &AllFeatures();
 // The game program's own features, after the toolkit's: the Arcade monitor page (port/main.cpp). Given once, before
 // AllFeatures is first asked (the headless runners give none)
 void AddProgramFeatures(std::vector<recomp::FeatureInfo> features);
-enum class ToolkitFeature { Screen, Scaling, Shader, ScanlineDirection, RunAhead, InputLag, PracticePoint, Rewind, FastForward, InputDisplay, SpeedReadout };
+enum class ToolkitFeature { Screen, Scaling, Shader, ScanlineDirection, RunAhead, InputLag, PracticePoint, Rewind, FastForward, InputDisplay, SpeedReadout, Slowdown };
 size_t FeatureIndex(ToolkitFeature feature);
 // (the Shader feature's Your own: kYourOwnShader, runtime/own_shader.h)
 size_t FeatureIndex(const std::string &name);

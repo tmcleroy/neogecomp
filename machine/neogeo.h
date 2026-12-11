@@ -98,6 +98,14 @@ public:
     static constexpr uint64_t kLineCycles = 768;
     static constexpr uint64_t kFrameCycles = kLineCycles * NeoVideo::kLines;
     static constexpr uint64_t kFrameNanoseconds = 16896000; // (202,752 cycles at 12 MHz)
+    // The 68000's speed relative to the board's 12 MHz (1: arcade perfect; kOverclock: the Slowdown feature's "None
+    // (overclocked)", eliminating slowdown while video, sound, raster timer and clock stay at the board's 12 MHz rate)
+    static constexpr int kOverclock = 4;
+    int cpuSpeed = 1;
+    void SetCpuSpeed(int speed) {
+        cpuSpeed = speed > 1 ? speed : 1;
+        cpu.accessWait = (cpuSpeed == 1 && portWait) ? &NeoGeo::PortWait : nullptr;
+    }
     // The watchdog (NEO-B1, as the MiSTer core has it): it counts BNKB's rises, at line 16, unless written; 8 unfed rises
     // hold the 68000 in reset, 8 more let it go (the board sim's KOF '97 first boot: the port 8 frames behind it, the
     // power-on reset's, before and after)
@@ -135,6 +143,9 @@ public:
     bool noPicture = false;
     // Frames the game gave the video something new in (always: the Neo Geo's picture is made every frame)
     uint32_t pictures = 0;
+    // True on a frame where the 68000 was still busy (not waiting for vertical blank) when vertical blank arrived:
+    // the game slowed down on this frame (used by Speed readout and Speed graph to show 0-100% game speed)
+    bool frameLate = false;
 
     uint64_t StateHash() const;
     uint64_t StateHashPart(uint32_t part, uint32_t parts) const;
@@ -190,10 +201,29 @@ public:
 private:
     std::vector<uint32_t> m_picture;
     std::vector<uint8_t> m_kept[2], m_traded;
+    // The 68000's own cycle origin for the current frame and line (equals l.frameStart / l.lineStart at cpuSpeed == 1;
+    // advances by cpuSpeed * board cycles when overclocked so sound, video, raster timer and RTC stay at 12 MHz)
+    uint64_t m_cpuFrameStart = 0, m_cpuLineStart = 0;
+    int m_activeCpuSpeed = 1;
+    // CPU state sampled at the end of line 238, compared at the end of line 239 (just before VBlank) to detect whether
+    // the 68000 is idling in a VBlank wait loop or still busy (slowdown)
+    uint32_t m_preBlankPc = 0;
+    uint32_t m_preBlankD[8] = {}, m_preBlankA[8] = {};
     void UpdateIrq();
     void UpdateIrq(uint64_t at);
+    uint64_t BoardTime(uint64_t cpuAt) const {
+        if (m_activeCpuSpeed <= 1 && m_cpuLineStart == l.lineStart) {
+            return cpuAt;
+        }
+        const int64_t diff = static_cast<int64_t>(cpuAt) - static_cast<int64_t>(m_cpuLineStart);
+        return static_cast<uint64_t>(static_cast<int64_t>(l.lineStart) + diff / m_activeCpuSpeed);
+    }
     int Pixel(uint64_t at) const {
-        return static_cast<int>((at - l.lineStart) / 2);
+        if (m_activeCpuSpeed <= 1 && m_cpuLineStart == l.lineStart) {
+            return static_cast<int>((at - l.lineStart) / 2);
+        }
+        const int64_t diff = static_cast<int64_t>(at) - static_cast<int64_t>(m_cpuLineStart);
+        return static_cast<int>((diff / m_activeCpuSpeed) / 2);
     }
     void RunLine(int line);
     void SoftReset();
