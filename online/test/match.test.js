@@ -664,3 +664,21 @@ test("the lobby guesses each match's ping from where the two players are, and ne
   const both = (await f.request("/v1/lobby?protocol=10", undefined, newYork)).body.matches;
   assert.equal("ping" in both.find((m) => m.name === "Nowhere"), false);
 });
+
+test("the waiting room guesses each player's ping from where the two are, and never says where anyone is", async (t) => {
+  const f = fixture(t);
+  const dallas = { latitude: "32.78", longitude: "-96.80" }, newYork = { latitude: "40.71", longitude: "-74.01" };
+  const here = (secret, name, cf, more = {}) => f.request("/v1/room", { secret: secret.repeat(20), name, games: ["mvsc"], protocol: 10, version: "test-version", ...more }, cf);
+  // (a launcher saying where it is itself is not believed)
+  await here("a", "Dallas", dallas, { where: { lat: 0, lon: 100 } });
+  await here("c", "Unplaced", undefined);
+  await here("d", "Behind", newYork, { version: "older" });
+  const seen = (await here("b", "New York", newYork)).body;
+  const dal = seen.players.find((p) => p.name === "Dallas");
+  assert.ok(dal.ping > 40 && dal.ping < 60, `dallas: ${dal.ping}`);
+  assert.equal("ping" in seen.players.find((p) => p.name === "Unplaced"), false);
+  assert.ok(seen.others[0].ping >= 10 && seen.others[0].ping < 15, `others: ${seen.others[0].ping}`);
+  // (each sees the same guess for the other)
+  assert.equal((await here("a", "Dallas", dallas)).body.players.find((p) => p.name === "New York").ping, dal.ping);
+  assert.doesNotMatch(JSON.stringify(seen), /lat|lon|where|32\.7|96\.8|40\.7/);
+});

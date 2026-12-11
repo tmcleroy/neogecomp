@@ -29,7 +29,7 @@
 //                                                                     (ping: a guess in ms from where Cloudflare places the
 //                                                                     asker and the host, when it places both: pingGuess)
 //   POST /v1/room                {secret, name, country, games, protocol, version, invitable, blocked, lobby}
-//                                                                  -> {id, players: [{id, name, games, country, version}], others: [as players, on another version], invitations: [{code, from,
+//                                                                  -> {id, players: [{id, name, games, country, version, ping?}], others: [as players, on another version], invitations: [{code, from,
 //                                                                     name, game, title, version}], matches}   (the waiting room:
 //                                                                     below; with `lobby: true`, also every game's open matches,
 //                                                                     as GET /v1/lobby says them: one request for the Online page)
@@ -238,7 +238,14 @@ export default {
           // (the room says what was wrong with it)
         }
       }
-      const answer = await room.fetch(`https://room/${parts[2] || "here"}`, { method: "POST", body: text });
+      // (where the player is, for each other player's ping guess: the service's, never what the launcher says)
+      let sent = text;
+      try {
+        sent = JSON.stringify({ ...JSON.parse(text), where: whereFrom(request) });
+      } catch {
+        // (the room says what was wrong with it)
+      }
+      const answer = await room.fetch(`https://room/${parts[2] || "here"}`, { method: "POST", body: sent });
       if (!lobby || !answer.ok) {
         return answer;
       }
@@ -585,7 +592,7 @@ export class Room {
   constructor(state, env) {
     this.state = state;
     this.env = env;
-    this.players = new Map(); // id -> {name, country, games, protocol, version, invitable, blocked, seen}
+    this.players = new Map(); // id -> {name, country, games, protocol, version, invitable, blocked, where, seen}
     this.invitations = new Map(); // the invited player's id -> Map(code -> {from, name, game, title, version, seen})
   }
 
@@ -693,6 +700,8 @@ export class Room {
       version: cleanText(body.version),
       invitable: body.invitable !== false && name !== "",
       blocked: cleanIds(body.blocked),
+      // (where the service placed this check-in, for the others' ping guess; never in any answer)
+      where: cleanWhere(body.where),
       seen: now,
     };
     this.players.set(id, me);
@@ -701,8 +710,9 @@ export class Room {
     for (const [other, player] of this.players) {
       if (other !== id && player.invitable && !this.apart(id, other)) {
         const same = player.protocol === me.protocol && player.version === me.version;
+        const ping = pingGuess(me.where, player.where);
         (same ? players : others).push({ id: other, name: player.name, games: same ? player.games : [], version: player.version,
-                                         ...(player.country ? { country: player.country } : {}) });
+                                         ...(player.country ? { country: player.country } : {}), ...(ping === null ? {} : { ping }) });
       }
     }
     players.sort((a, b) => a.name.localeCompare(b.name));

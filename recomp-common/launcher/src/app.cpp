@@ -4696,6 +4696,10 @@ void App::room_card(float width, const std::vector<size_t>& playable) {
             detail = TrFormat("Version {}", {version}) +
                      (other ? TrFormat(" (you have {}): both need the same version.", {own_version()}) : detail.empty() ? "" : " · " + detail);
         }
+        // (the service's guess from how far apart the two are, as with a lobby's match: its "~" says so)
+        if (player.ping >= 0) {
+            detail = TrFormat("Ping ~{} ms", {std::to_string(player.ping)}) + (detail.empty() ? "" : " · " + detail);
+        }
         const int country = launcher::flags::find(player.country);
         if (country >= 0) {
             detail = std::string(Tr(launcher::kCountryFlags[country].name)) + (detail.empty() ? "" : " · " + detail);
