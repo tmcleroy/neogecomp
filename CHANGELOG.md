@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Windjammers** (`wjammers`) and the arcade sports feature set (`runtime/sports.h`): Start at court (Beach, Lawn, Tiled, Concrete, Clay, Stadium, with Begin at the stage), Match replays (Keep my matches, frame-by-frame playback and takeover) with online first-to set tracking, Practice aids (infinite time, endless set) and Hit boxes (player 1, player 2 and disc, with customisable colours)
 - **Online: invitations**: an invitation says its match's set (Casual, FT3, FT5 or FT10); when two players invite each
   other at about the same time, the second one's game joins the first one's match instead of both waiting.
 - **Online: spectators shown to the players**: both players see "N SPECTATORS" at the top right (the host's count
