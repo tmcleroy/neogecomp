@@ -54,7 +54,7 @@ int main(int argc, char **argv) {
     std::map<uint64_t, std::string> z80Dumps;
     uint64_t frames = 600, lateCount = 0;
     int cpuSpeed = 1;
-    bool features = false, noOverlay = false;
+    bool features = false, noOverlay = false, aesMode = false;
     std::string programPath, biosPath, setFolder, ramLogPath, boxLogPath;
     uint64_t ramFrom = 0, ramTo = 0, boxFrom = 0, boxTo = 0;
     bool training = false;
@@ -136,6 +136,8 @@ int main(int argc, char **argv) {
             entriesPath = next();
         } else if (a == "--no-overlay") {
             noOverlay = true;
+        } else if (a == "--aes") {
+            aesMode = true;
         } else if (a == "--features") {
             features = true;
         } else if (a == "--feature") {
@@ -174,6 +176,19 @@ int main(int argc, char **argv) {
     // (KOF '98's cartridge as the MiSTer core has it, with no overlay at 000100: machine/neogeo_cart.cpp)
     board->overlayOff = noOverlay;
     board->SetCpuSpeed(cpuSpeed);
+    for (const auto &[name, val] : setFeatures) {
+        if (name == "system_mode" && val == 1) {
+            aesMode = true;
+        }
+    }
+    if (aesMode) {
+        if (!board->HasAesBios()) {
+            fprintf(stderr, "AES mode requested, but no AES BIOS (neo-epo.bin, neo-po.bin or aes.rom) found\n");
+            return 1;
+        }
+        board->aes = true;
+        board->Reset();
+    }
     if (!setFolder.empty()) {
         // (each region as the board holds it: the program's words low byte first, as the core's loader's "swap" mode
         // leaves them; the sprites' two files of a pair a byte each in turn, as its "even" and "odd"; the rest as they are)

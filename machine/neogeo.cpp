@@ -17,7 +17,19 @@ NeoGeo::NeoGeo()
     , backup(0x10000, 0)
     , m_picture(static_cast<size_t>(NeoVideo::kWidth) * NeoVideo::kHeight, 0xFF000000u) {}
 
+void NeoGeo::SelectBios() {
+    if (aes && !aesBios.empty()) {
+        bios = aesBios;
+    } else {
+        aes = false;
+        if (!mvsBios.empty()) {
+            bios = mvsBios;
+        }
+    }
+}
+
 void NeoGeo::Reset() {
+    SelectBios();
     l = Latches{};
     CartOverlay();
     std::fill(ram.begin(), ram.end(), 0);
@@ -27,7 +39,7 @@ void NeoGeo::Reset() {
     video.fixBytes = static_cast<uint32_t>(fix.size());
     video.boardFix = boardFix.size() >= 0x20000 ? boardFix.data() : nullptr;
     std::memset(&video.s, 0, sizeof video.s);
-    video.s.useBoardFix = 1;
+    video.s.useBoardFix = aes ? 0 : 1;
     // (the board holds the 68000 in reset for its first 8 frames, its video running: the auto-animation timer 8 on
     // when the game's first frame begins, as the board sim has it)
     video.s.animTimer = 8;
@@ -39,7 +51,7 @@ void NeoGeo::Reset() {
     sound.adpcmASize = static_cast<uint32_t>(adpcmA.size());
     sound.adpcmB = adpcmB.empty() ? adpcmA.data() : adpcmB.data();
     sound.adpcmBSize = static_cast<uint32_t>(adpcmB.empty() ? adpcmA.size() : adpcmB.size());
-    sound.UseBoardRom(true);
+    sound.UseBoardRom(!aes);
     rtc = Upd4990a{};
     cpu.ram = ram.data();
     cpu.ramBase = 0x100000;
@@ -93,8 +105,8 @@ void NeoGeo::SoftReset() {
     l.bankBase = 0x100000;
     video.s.shadow = 0;
     video.s.paletteBank = 0;
-    video.s.useBoardFix = 1;
-    sound.UseBoardRom(true);
+    video.s.useBoardFix = aes ? 0 : 1;
+    sound.UseBoardRom(!aes);
     sound.Reset(now);
     cpu.Reset(false);
     cpu.cycles = std::max(cpu.cycles, m_cpuLineStart + kResetCycles * static_cast<uint64_t>(m_activeCpuSpeed));
@@ -152,7 +164,7 @@ uint16_t NeoGeo::ReadWord(uint32_t a) {
     case 0xC:
         return word(bios, a & 0x1FFFF);
     case 0xD:
-        return word(backup, a & 0xFFFF);
+        return aes ? 0xFFFF : word(backup, a & 0xFFFF);
     default:
         return 0xFFFF;
     }
@@ -160,13 +172,17 @@ uint16_t NeoGeo::ReadWord(uint32_t a) {
     case 0x30:
         InputsRead();
         if (a & 0x80) { // (300080: the test switch; bit 6 the MVS's sense line)
-            return static_cast<uint16_t>(0xFF00 | 0x40 | (((system | systemHeld) & kTest) ? 0 : 0x80));
+            return aes ? static_cast<uint16_t>(0xFF00 | 0x80)
+                       : static_cast<uint16_t>(0xFF00 | 0x40 | (((system | systemHeld) & kTest) ? 0 : 0x80));
         }
-        return static_cast<uint16_t>((~inputs[0] & 0xFF) << 8 | dips);
+        return static_cast<uint16_t>((~inputs[0] & 0xFF) << 8 | (aes ? 0xFF : dips));
     case 0x32: {
         InputsRead();
         const uint64_t bt = BoardTime(cpu.ReadTime());
         sound.RunTo(bt);
+        if (aes) { // (AES has no NEO-F0, coin switches or RTC: REG_STATUS_A reads 0x00)
+            return static_cast<uint16_t>(sound.Answer(bt) << 8);
+        }
         rtc.Advance(RtcTime(bt));
         const uint32_t held = system | systemHeld;
         uint8_t low = 0x18 | 0x07; // (coins 3 and 4 not fitted; a one- or two-slot board)
@@ -183,7 +199,7 @@ uint16_t NeoGeo::ReadWord(uint32_t a) {
     case 0x38: {
         InputsRead();
         const uint32_t held = system | systemHeld;
-        uint8_t high = 0x80 | 0x70 | 0x0F; // (an MVS; no memory card; nothing pressed)
+        uint8_t high = (aes ? 0x00 : 0x80) | 0x70 | 0x0F; // (bit 7: 1 MVS, 0 AES; no memory card; nothing pressed)
         if (held & kStart1) high &= ~0x01;
         if (held & kStart2) high &= ~0x04;
         if (held & kSelect1) high &= ~0x02;
@@ -223,10 +239,12 @@ void NeoGeo::SystemLatch(uint32_t a) {
     switch (which) {
     case 0: video.s.shadow = static_cast<uint8_t>(on); break;
     case 1: l.cartVectors = static_cast<uint8_t>(on); break;
-    case 5: // (the cartridge's fix tiles and sound driver, or the board's)
-        video.s.useBoardFix = static_cast<uint8_t>(!on);
-        sound.RunTo(BoardTime(cpu.WriteTime()));
-        sound.UseBoardRom(!on);
+    case 5: // (the cartridge's fix tiles and sound driver, or the board's; MVS only, AES always uses the cartridge's)
+        if (!aes) {
+            video.s.useBoardFix = static_cast<uint8_t>(!on);
+            sound.RunTo(BoardTime(cpu.WriteTime()));
+            sound.UseBoardRom(!on);
+        }
         break;
     case 6: l.backupUnlocked = static_cast<uint8_t>(on); break;
     case 7: video.s.paletteBank = static_cast<uint8_t>(on); break;
@@ -270,7 +288,7 @@ void NeoGeo::Write8(uint32_t address, uint8_t value) {
         video.WritePalette(a, static_cast<uint16_t>(value << 8 | value), (a & 1) ? 0x00FF : 0xFF00, Pixel(cpu.WriteTime()));
         return;
     case 0xD:
-        if (l.backupUnlocked) {
+        if (!aes && l.backupUnlocked) {
             if (backup[a & 0xFFFF] != value) {
                 backup[a & 0xFFFF] = value;
                 backupChanged = true;
@@ -329,7 +347,7 @@ void NeoGeo::Write16(uint32_t address, uint16_t value) {
         Write8(a + 1, static_cast<uint8_t>(value));
         return;
     case 0xD:
-        if (l.backupUnlocked) {
+        if (!aes && l.backupUnlocked) {
             Write8(a, static_cast<uint8_t>(value >> 8));
             Write8(a + 1, static_cast<uint8_t>(value));
         }
@@ -534,6 +552,8 @@ uint64_t NeoGeo::StateHash() const {
     mix(video.s.vram, sizeof video.s.vram);
     mix(video.s.palette, sizeof video.s.palette);
     mix(backup.data(), backup.size());
+    const uint8_t modeAes = aes ? 1 : 0;
+    mix(&modeAes, sizeof modeAes);
     sound.Hash(mix);
     return h;
 }
@@ -553,7 +573,19 @@ void NeoGeo::Serialize(Archive &ar) {
     ar.Pod(pictures);
     ar.Pod(systemHeld);
     ar.Pod(featureWords);
+    uint8_t modeAes = aes ? 1 : 0;
+    ar.Pod(modeAes);
     if (!ar.Saving()) {
+        const bool wantAes = modeAes != 0;
+        if (wantAes && !HasAesBios()) {
+            ar.Fail();
+            return;
+        }
+        if (wantAes != aes) {
+            aes = wantAes;
+            SelectBios();
+            cpu.UseNativeCode(program.data(), cpu.romSize, bios.data(), bios.size(), 0xC00000);
+        }
         CartOverlay();
         UpdateIrq();
     }

@@ -135,6 +135,9 @@ namespace {
         if (name == "run_ahead" || name == "input_lag") {
             return Share::Off; // (on the Game and Display pages, but rollback does what they do)
         }
+        if (name == "system_mode") {
+            return Share::Off; // (online matches always run in MVS arcade mode so both players stay in sync)
+        }
         if (name == "online_first_to") {
             return Share::Host; // (the set's format: the host's choice, port/first_to.h)
         }
