@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Online: invitations**: an invitation says its match's set (Casual, FT3, FT5 or FT10); when two players invite each
+  other at about the same time, the second one's game joins the first one's match instead of both waiting.
+- **Online: spectators shown to the players**: both players see "N SPECTATORS" at the top right (the host's count
+  travels with its controls; online protocol 8).
 - **Online: every waiting room player's ping**: each player in the waiting room shows "Ping ~38 ms" beside their flag, the
   same guess as for a hosted match, so you can pick whom to invite.
 - **Shock Troopers** (`shocktro`) and the run-and-gun feature set (`runtime/runngun.h`): Start at stage (all 16 stages across Jungle, Mountain, Valley and Final Stage, with Begin at the stage), Hit boxes (player, enemies, enemy bullets and player shots, with customisable colours), Cheats (invincibility, infinite health, infinite lives, infinite bombs, infinite time) and Score attack (one credit, no continues, no cheats, saved best score)

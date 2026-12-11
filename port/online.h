@@ -544,8 +544,9 @@ public:
                          "P2" + std::string(local == 1 ? " YOU" : "") + "  DELAY " + std::to_string(local == 1 ? net.Delay() : net.TheirDelay()),
                          "ROLLBACK " + std::to_string(most) + "F  " + std::to_string(count) + "/S"};
             }
-            if (net.Hosting() && net.Viewers() > 0) {
-                stats.insert(stats.begin(), std::to_string(net.Viewers()) + " WATCHING");
+            if (net.SpectatorCount() > 0) {
+                // (the host's own count, or as the host said it: the players both see it)
+                stats.insert(stats.begin(), std::to_string(net.SpectatorCount()) + (net.SpectatorCount() == 1 ? " SPECTATOR" : " SPECTATORS"));
             }
         }
         if (net.Set().Winner() >= 0) {
