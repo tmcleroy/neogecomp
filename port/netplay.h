@@ -207,13 +207,14 @@ public:
     static constexpr int kDefaultPort = 7845;
     // The packets' layout (2: each player's own autofire in the hello and the welcome); two copies must have the same
     // to play, and the lobby shows only matches of this one (the launcher asks with it too)
-    static constexpr int kProtocol = 7; // (3: each packet of controls says the sender's Reset game, and how many have been done;
+    static constexpr int kProtocol = 8; // (3: each packet of controls says the sender's Reset game, and how many have been done;
                                         // 4: sets (the host's online_first_to), kRematchBit, kRelay, and each side's own
                                         // input delay, the joining side's in the hello;
                                         // 5: spectators: kWatchHello, kWatchAck, kWatchControls, and a welcome that says
                                         // where a viewer begins;
                                         // 6: a Reset game's kind, the host's training session;
-                                        // 7: events with the controls (the host's training options), kPauseBit)
+                                        // 7: events with the controls (the host's training options), kPauseBit;
+                                        // 8: the host's spectators counted in its controls)
     // The number said to the introduction service for kProtocol, which lists a lobby's matches and a waiting room's
     // players by it (4000 and up, as the other toolkits' ranges: cps2recomp's under 100). The service is neogecomp's own
     // (kService), so its lobby and waiting room are its games' alone either way
@@ -263,6 +264,7 @@ public:
         // (--net-invite TO:FROM, --net-invite-name NAME) hosting: a player in the launcher's waiting room (online/)
         // invited to the match, by their id, from this player's (named `name`); the invited player's name, as said
         std::string invite, from, inviteName;
+        std::string set; // (hosting, with invite: the match's set as the Set format's choice says it, "Casual", "FT3"...: the invitation shows it)
         // (an in-game menu's Host a match, as cps2recomp has; not in neogecomp's yet) hosting while the game is the
         // player's own, offline, features and all; when someone comes the match begins from the board's reset with the
         // match's (NetGame::MatchComing)
@@ -297,6 +299,15 @@ public:
     // Hosting: how many viewers are connected now
     size_t Viewers() const {
         return viewers.size();
+    }
+    // The spectators watching the match: the host's own count, or as the host last said it in its controls
+    int SpectatorCount() const {
+        return settings.hosting ? static_cast<int>(viewers.size()) : spectatorsSaid;
+    }
+    // (hosting, --net-invite) the invited player had invited this one to the same game at about the same moment: the
+    // code of their match, which this side joins instead of hosting its own (main.cpp); "" otherwise
+    const std::string &Crossed() const {
+        return crossed;
     }
     bool Listed() const {
         return settings.listed;
@@ -557,6 +568,8 @@ private:
     uint64_t codeAt = 0; // (hosting: when the code was had, for how often it is asked about: Introduce)
     std::string secret;
     std::string invitation; // (hosting, --net-invite) what the service said came of it: Invitation()
+    std::string crossed;    // (... "crossed": the code of the invited player's match to join instead: Crossed())
+    int spectatorsSaid = 0; // (joining: the host's spectators, as its controls last said: SpectatorCount)
     std::vector<NetAddress> candidates; // the other side's addresses
     uint64_t punchedAt = 0;
     bool Introduce(uint64_t now, std::string &error);

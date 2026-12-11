@@ -664,3 +664,62 @@ test("the lobby guesses each match's ping from where the two players are, and ne
   const both = (await f.request("/v1/lobby?protocol=10", undefined, newYork)).body.matches;
   assert.equal("ping" in both.find((m) => m.name === "Nowhere"), false);
 });
+
+test("the waiting room guesses each player's ping from where the two are, and never says where anyone is", async (t) => {
+  const f = fixture(t);
+  const dallas = { latitude: "32.78", longitude: "-96.80" }, newYork = { latitude: "40.71", longitude: "-74.01" };
+  const here = (secret, name, cf, more = {}) => f.request("/v1/room", { secret: secret.repeat(20), name, games: ["mvsc"], protocol: 10, version: "test-version", ...more }, cf);
+  // (a launcher saying where it is itself is not believed)
+  await here("a", "Dallas", dallas, { where: { lat: 0, lon: 100 } });
+  await here("c", "Unplaced", undefined);
+  await here("d", "Behind", newYork, { version: "older" });
+  const seen = (await here("b", "New York", newYork)).body;
+  const dal = seen.players.find((p) => p.name === "Dallas");
+  assert.ok(dal.ping > 40 && dal.ping < 60, `dallas: ${dal.ping}`);
+  assert.equal("ping" in seen.players.find((p) => p.name === "Unplaced"), false);
+  assert.ok(seen.others[0].ping >= 10 && seen.others[0].ping < 15, `others: ${seen.others[0].ping}`);
+  // (each sees the same guess for the other)
+  assert.equal((await here("a", "Dallas", dallas)).body.players.find((p) => p.name === "New York").ping, dal.ping);
+  assert.doesNotMatch(JSON.stringify(seen), /lat|lon|where|32\.7|96\.8|40\.7/);
+});
+
+// Two players in the waiting room, by their secrets: their ids, and a check-in that says what waits for them
+async function roomPlayers(f) {
+  const room = f.env.ROOMS.get("all");
+  const here = async (secret) => (await room.fetch("https://room/here", { method: "POST",
+    body: JSON.stringify({ secret: secret.repeat(32), name: secret, games: [f.about.game], protocol: f.about.protocol, version: f.about.version }) })).json();
+  const a = await here("a"), b = await here("b");
+  return { a: a.id, b: b.id, here };
+}
+
+test("an invitation carries its match's set to the invited player", async (t) => {
+  const f = fixture(t), { a, b, here } = await roomPlayers(f);
+  const host = await start(f, { listed: false, invite: b, from: a, set: "FT3" });
+  const seen = await here("b");
+  assert.equal(seen.invitations.length, 1);
+  assert.equal(seen.invitations[0].code, host.code);
+  assert.equal(seen.invitations[0].set, "FT3");
+});
+
+test("two players inviting each other at once: the second host is told to join the first's match", async (t) => {
+  const f = fixture(t), { a, b, here } = await roomPlayers(f);
+  const first = await start(f, { listed: false, invite: b, from: a, set: "Casual" });
+  const second = await start(f, { listed: false, invite: a, from: b, set: "FT5" });
+  const told = await f.poll(second);
+  assert.equal(told.body.invite, "crossed");
+  assert.equal(told.body.join, first.code);
+  // (the first invitation still waits for b; a is not given the second)
+  assert.deepEqual((await here("b")).invitations.map((i) => i.code), [first.code]);
+  assert.deepEqual((await here("a")).invitations, []);
+  assert.equal((await f.poll(first)).body.invite, undefined);
+  // (and joining it, as the second host's game then does, works)
+  assert.equal((await f.join(first.code, 7100)).status, 200);
+});
+
+test("invitations to different games don't cross", async (t) => {
+  const f = fixture(t), { a, b, here } = await roomPlayers(f);
+  await start(f, { listed: false, invite: b, from: a });
+  const other = await start(f, { listed: false, invite: a, from: b, game: "sfa3" });
+  assert.notEqual((await f.poll(other)).body.invite, "crossed");
+  assert.equal((await here("a")).invitations.length, 1);
+});

@@ -33,7 +33,8 @@ with spectators allowed, in memory only (a match tells it at most every 10 secon
 `GET /v1/lobby?protocol=N` lists them all, each with its game (the launcher's Online page); `GET /v1/lobby/GAME?protocol=N`
 one game's (a game page's Online card). Each entry has a `ping` (ms) when Cloudflare places both the asker and the host
 (`request.cf`, city level, kept to a tenth of a degree): a guess from their distance, about 10 ms plus 2.8 ms per 100
-km, marked "~" in the launcher. Only the service keeps where a host is; no answer says it.
+km, marked "~" in the launcher. Each waiting room player has one too, the same guess between the asker and them. Only
+the service keeps where a host or a player is; no answer says it.
 
 The **waiting room** is the players whose launcher has its Online page open: a Durable Object (Room) they check in at
 every 10 seconds, or 20 while the launcher isn't the window in front (`POST /v1/room`, with a name, the games they
@@ -42,7 +43,10 @@ page asks once), gone 30 seconds after the last check-in, and kept in memory onl
 known by an id the service makes from a secret only their launcher has, and shown by name only. A host can name one
 to invite (`invite` and `from` in `POST /v1/host`): the Match gives the invitation to the room while the host asks
 about its match, and takes it back when the match is full; a player declines with `POST /v1/room/decline`, which the
-host's next question says (`invite: "declined"`, or `"away"` if it couldn't be given). Players block each other with
+host's next question says (`invite: "declined"`, or `"away"` if it couldn't be given). The host says its match's set
+(`set`: "Casual", "FT3"...), which the invitation carries. Two players inviting each other to the same game at once:
+the room doesn't give the second invitation, and that host's next question says `invite: "crossed", join: CODE`, the
+first one's match, which its game then joins. Players block each other with
 ids their launchers keep, sent with each check-in.
 
 Each game also asks its home router to forward a port to it (UPnP or NAT-PMP, `port/portmap.h`), as Fightcade does,
