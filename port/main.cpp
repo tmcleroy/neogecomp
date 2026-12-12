@@ -147,7 +147,7 @@ const char *const kOnlineTrainingRows[] = {"training_clock", "training_health", 
 // The order a page's rows come in: those most often changed first (the rest after them, as the game lists them)
 int MenuRank(const std::string &name) {
     static const char *const kOrder[] = {
-        "free_play", "system_mode", "slowdown", "start_in", "run_ahead", "early_frame", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
+        "free_play", "system_mode", "slowdown", "start_in", "run_ahead", "early_frame", "one_frame_less", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
         "shader", "aspect", "scaling", "overlay_opacity", "fps_counter", "input_lag", "speed_readout", "gadgets", // Display
         "sound_filter",                                                                              // Sound
         "training_clock", "training_health", "training_power", "training_combo", "training_history", "input_display",
@@ -235,8 +235,9 @@ const std::vector<HitBox> &ShownHitBoxes(const Board &board) {
     now.frame = board.frame;
     now.boxes.clear();
     ThisGame().hitBoxes(board, now.boxes);
-    const Kept &then = kept[(board.frame - Hw::kPictureLag) % 8];
-    return then.frame == board.frame - Hw::kPictureLag ? then.boxes : now.boxes;
+    const uint64_t picLag = board.oneFrameLess ? 0 : Hw::kPictureLag;
+    const Kept &then = kept[(board.frame - picLag) % 8];
+    return then.frame == board.frame - picLag ? then.boxes : now.boxes;
 }
 
 // The game's hit boxes (Game::hitBoxes) drawn on the tools' picture: turned as the picture is, at its scale, each kind
@@ -1135,6 +1136,8 @@ int main(int argc, char **argv) {
             const size_t slowAt = FeatureIndex(ToolkitFeature::Slowdown);
             hw.SetTiming(slowAt < features.size() ? features[slowAt] : 0);
         }
+        const size_t oneLessAt = FeatureIndex(ToolkitFeature::OneFrameLess);
+        board->oneFrameLess = oneLessAt < features.size() && features[oneLessAt] != 0;
         if (scores.Any() && !scoresOff) {
             scores.BeforeFrame(hw.ScoreRam(scoreBase), scoreBase);
         }
@@ -2680,7 +2683,7 @@ int main(int argc, char **argv) {
     struct Lag {
         int found[kLagTries] = {}, tries = 0, game = 0; // (game: 0 until found)
         uint64_t nextAt = 0;
-        bool wasOn = false;
+        bool wasOn = false, wasOneFrameLess = false;
         uint64_t pressedAt = 0; // (ns; 0: no press waiting to be shown)
         double portMs = 0;
         int presses = 0;
@@ -6058,9 +6061,12 @@ int main(int argc, char **argv) {
         }
         // (the input lag readout's look at the game, in play, now and then: also runs when Run-ahead is on so its cap knows the game's lag)
         const bool lagSearchOn = lagOn() || features[FeatureIndex(ToolkitFeature::RunAhead)] != 0;
-        if (lagSearchOn != lag.wasOn) {
+        const size_t oneLessAt = FeatureIndex(ToolkitFeature::OneFrameLess);
+        const bool oneFrameLessNow = oneLessAt < features.size() && features[oneLessAt] != 0;
+        if (lagSearchOn != lag.wasOn || oneFrameLessNow != lag.wasOneFrameLess) {
             lag = {};
             lag.wasOn = lagSearchOn;
+            lag.wasOneFrameLess = oneFrameLessNow;
             hw.LookDrop();
         }
         if (lag.wasOn && !unseen && !booting && !replaying && !replayRun.playing && !fast && !checkVideo) {

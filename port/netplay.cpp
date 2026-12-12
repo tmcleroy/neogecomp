@@ -132,7 +132,7 @@ namespace {
     enum class Share { Host, Own, Off };
     Share Shared(const recomp::FeatureInfo &feature) {
         const std::string category = feature.category, name = feature.name;
-        if (name == "run_ahead" || name == "early_frame" || name == "input_lag") {
+        if (name == "run_ahead" || name == "early_frame" || name == "one_frame_less" || name == "input_lag") {
             return Share::Own; // (each player's own picture/latency; never changes the match's game state)
         }
         if (name == "system_mode") {

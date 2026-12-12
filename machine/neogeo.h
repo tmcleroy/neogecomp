@@ -149,6 +149,9 @@ public:
         return m_picture;
     }
     bool noPicture = false;
+    // One frame less (Input latency): draw the picture after vertical blank from the VRAM the game just wrote,
+    // showing the next frame's picture a frame sooner without changing any board state (CPU, RAM, VRAM, audio).
+    bool oneFrameLess = false;
     // Frames the game gave the video something new in (always: the Neo Geo's picture is made every frame)
     uint32_t pictures = 0;
     // True on a frame where the 68000 was still busy (not waiting for vertical blank) when vertical blank arrived:

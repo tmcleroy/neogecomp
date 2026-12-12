@@ -174,7 +174,7 @@ void AddProgramFeatures(std::vector<recomp::FeatureInfo> features);
 // The Game page's subpage of the ways to less input lag than the board (run-ahead, early frame)
 inline constexpr const char *kInputLatencyPage = "Input latency";
 
-enum class ToolkitFeature { Screen, Scaling, Shader, ScanlineDirection, RunAhead, EarlyFrame, InputLag, PracticePoint, Rewind, FastForward, InputDisplay, SpeedReadout, Slowdown };
+enum class ToolkitFeature { Screen, Scaling, Shader, ScanlineDirection, RunAhead, EarlyFrame, OneFrameLess, InputLag, PracticePoint, Rewind, FastForward, InputDisplay, SpeedReadout, Slowdown };
 size_t FeatureIndex(ToolkitFeature feature);
 // (the Shader feature's Your own: kYourOwnShader, runtime/own_shader.h)
 size_t FeatureIndex(const std::string &name);

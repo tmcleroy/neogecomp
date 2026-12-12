@@ -402,7 +402,7 @@ void NeoGeo::RunLine(int line) {
         cpu.cycles = std::max(cpu.cycles, m_cpuLineStart + lineCpuCycles);
         video.s.timerCount -= NeoVideo::kLinePixels;
         sound.RunTo(l.lineStart + kLineCycles);
-        video.LineEnd(line, m_picture.data(), !noPicture);
+        video.LineEnd(line, m_picture.data(), !noPicture && !oneFrameLess);
         return;
     }
     bool blankReload = line == NeoVideo::kBlankLine;
@@ -503,6 +503,9 @@ void NeoGeo::RunFrame() {
         sound.RunTo(boardEnd);
     }
     video.FrameEnd();
+    if (oneFrameLess && !noPicture) {
+        Redraw();
+    }
     rtc.Advance(RtcTime(l.frameStart + l.frameLength));
     l.frameStart += l.frameLength;
     m_cpuFrameStart += static_cast<uint64_t>(l.frameLength) * static_cast<uint64_t>(speed);
@@ -606,6 +609,12 @@ void NeoGeo::Redraw() {
         copy.s.line = line;
         copy.LineBegin();
         copy.LineEnd(line, m_picture.data(), true);
+    }
+    video.sceneSprites.swap(copy.sceneSprites);
+    video.sceneFix.swap(copy.sceneFix);
+    video.sceneBackdrop = copy.sceneBackdrop;
+    if (!video.spriteOwners.empty()) {
+        video.spriteOwners.swap(copy.spriteOwners);
     }
 }
 
