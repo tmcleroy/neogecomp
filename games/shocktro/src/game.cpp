@@ -13,12 +13,14 @@
 //       +0x17 (u8)  : active trooper slot offset (0, 4, 8)
 //       +0x20 (3x4B): roster slots (u16 charId, 0xFFFC = dead; u8 ?; u8 bombs)
 //       +0x9A (u16) : current HP shadow (0x108E3A / 0x10903A)
-//   0x100100 / 0x102100 : P1 / P2 live objects (stride 0x2000):
-//       +0x72 (u16) : half-res screen-relative X (8.8 fixed point; screenX = word / 128 - 96)
-//       +0x74 (u16) : half-res screen-relative Y (8.8 fixed point; screenY = 354 - word / 128)
-//       +0x76 (u8)  : altitude Z
+//   0x100100 / 0x102100 : P1 / P2 live objects (stride 0x2000; +0x100 = torso child holding active box indices):
+//       +0x27 (s8)  : invincibility flag (<0 = immune to damage)
+//       +0x72 (u16) : half-res screen-relative X (high byte used in collision; screenX = 2 * byte - 96)
+//       +0x74 (u16) : half-res ground Y (upward; screenY = 368 - 2 * (byte(0x74) + (s8)byte(0x76)))
+//       +0x76 (s16) : altitude Z (high byte added to Y in both sprite draw and collision)
 //       +0x94 (s16) : attack box index into ROM table at Long(ROM, 0x030028) = 0x067324 (<0 = none)
-//       +0x98 (s16) : hurt box index into ROM table at 0x067324 (<0 = none / invincible)
+//       +0x96 (s16) : hurt box index into ROM table at 0x067324 (takes damage from +0x94; <0 = none)
+//       +0x98 (s16) : push/body box index into ROM table at 0x067324 (push & pickups; <0 = none)
 //       +0xB4 (u16) : live HP (0x1001B4 / 0x1021B4)
 //   Collision object lists (0xFFFF-terminated u16 Work RAM offsets):
 //       0x108908 : players, 0x108930 & 0x108968 : player shots, 0x108992 : enemies, 0x108A14 : enemy bullets
@@ -213,12 +215,13 @@ namespace {
         if (w == 0 || h == 0) {
             return;
         }
-        const float wx = static_cast<float>(Word(b, obj + 0x72)) / 256.0f;
-        const float wy = static_cast<float>(Word(b, obj + 0x74)) / 256.0f;
-        const float x0 = 2.0f * (wx + dx) - 96.0f;
-        const float x1 = x0 + 2.0f * w;
-        const float y0 = 370.0f - 2.0f * wy + 2.0f * dy;
-        const float y1 = y0 + 2.0f * h;
+        const int wx = Byte(b, obj + 0x72);
+        const int wy = Byte(b, obj + 0x74);
+        const int wz = static_cast<int8_t>(Byte(b, obj + 0x76));
+        const float x0 = static_cast<float>(2 * (wx + dx) - 96);
+        const float x1 = x0 + static_cast<float>(2 * w);
+        const float y0 = static_cast<float>(368 - 2 * (wy + wz + dy + h));
+        const float y1 = static_cast<float>(368 - 2 * (wy + wz + dy));
         if (x1 <= x0 || y1 <= y0 || x1 < 0 || x0 >= 320 || y1 < 0 || y0 >= 224) {
             return;
         }
@@ -244,22 +247,29 @@ namespace {
     }
 
     void ReadBoxes(const Board &b, std::vector<HitBox> &out) {
-        if (b.frame < 800) {
+        if (!InStage(b)) {
             return;
         }
         const uint32_t tbl = RomLong(b, 0x030028u);
         if (tbl == 0 || tbl >= b.program.size()) {
             return;
         }
-        ReadList(b, tbl, kListEnemies, 0x98, HitBox::Body, out);
+        ReadList(b, tbl, kListEnemies, 0x96, HitBox::Body, out);
+        ReadList(b, tbl, kListEnemies, 0x94, HitBox::Bullet, out);
         ReadList(b, tbl, kListP1Shots, 0x94, HitBox::Shot, out);
         ReadList(b, tbl, kListP2Shots, 0x94, HitBox::Shot, out);
         ReadList(b, tbl, kListEBullets, 0x94, HitBox::Bullet, out);
-        if (Byte(b, kBiosP1Active) && Long(b, kP1Obj + 0x100) != 0) {
-            PushObjBox(b, tbl, kP1Obj + 0x100, 0x98, HitBox::Ship, out);
+        if (Byte(b, kBiosP1Active) && Long(b, kP1Obj) != 0 && Long(b, kP1Obj + 0x100) != 0) {
+            PushObjBox(b, tbl, kP1Obj + 0x100, 0x94, HitBox::Shot, out);
+            if (static_cast<int8_t>(Byte(b, kP1Obj + 0x27)) >= 0) {
+                PushObjBox(b, tbl, kP1Obj + 0x100, 0x96, HitBox::Ship, out);
+            }
         }
-        if (Byte(b, kBiosP2Active) && Long(b, kP2Obj + 0x100) != 0) {
-            PushObjBox(b, tbl, kP2Obj + 0x100, 0x98, HitBox::Ship, out);
+        if (Byte(b, kBiosP2Active) && Long(b, kP2Obj) != 0 && Long(b, kP2Obj + 0x100) != 0) {
+            PushObjBox(b, tbl, kP2Obj + 0x100, 0x94, HitBox::Shot, out);
+            if (static_cast<int8_t>(Byte(b, kP2Obj + 0x27)) >= 0) {
+                PushObjBox(b, tbl, kP2Obj + 0x100, 0x96, HitBox::Ship, out);
+            }
         }
     }
 

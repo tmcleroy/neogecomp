@@ -9,8 +9,12 @@
 //   0x10008D (u8 BCD)        : set timer (0x30 = 30 seconds)
 //   0x100322 (u16)           : active court ID (1=Beach, 0=Lawn, 2=Tiled, 5=Concrete, 4=Clay, 3=Stadium)
 //   0x100324 (u8)            : court select cursor (0=Beach, 1=Lawn, 2=Tiled, 3=Concrete, 4=Clay, 5=Stadium)
-//   0x100800 / 0x100880      : P1 / P2 player structs (+0x00 u16 active flags, +0x14 u16 screen X, +0x16 u16 screen Y)
-//   0x100A00                 : Disc struct (+0x00 u16 active flags, +0x14 u16 screen X, +0x16 u16 screen Y & 0x1FF)
+//   0x10007E / 0x100080 (s16): camera scroll/shake Y / X (added to sprite coords at 0x012E20)
+//   0x100800 / 0x100880      : P1 / P2 player structs (+0x00 u8 flags [bit7 active, bit4 flipX], +0x04 u16 frame ID,
+//                              +0x06 s16 world X, +0x0A s16 world Y, +0x18 u8 collidable [bit7])
+//   0x100A00                 : Disc struct (same base layout; +0x21 bit7 = lobbed/airborne, +0x44 s16 altitude,
+//                              +0x48 s16 vertical vel, +0x52/+0x54 s16 landing target X/Y)
+//   ROM 0x078000 / 0x078004  : hitbox table (used at 0x01A844 & 0x01A92A; indexed by +0x04 frame ID)
 //   0x10FDB6 / 0x10FDB7      : MVS BIOS P1 / P2 active flags
 #include "../../../runtime/sports.h"
 
@@ -19,10 +23,12 @@ namespace neogecomp {
 namespace {
     using sports::Byte;
     using sports::SetByte;
+    using sports::SWord;
     using sports::Word;
 
     constexpr uint32_t kP1Points = 0x10006A, kP2Points = 0x10006B;
     constexpr uint32_t kP1Sets = 0x10006E, kP2Sets = 0x10006F;
+    constexpr uint32_t kScrollY = 0x10007E, kScrollX = 0x100080;
     constexpr uint32_t kTourMatch = 0x100089;
     constexpr uint32_t kMatchTimer = 0x10008D;
     constexpr uint32_t kCourtMask = 0x10031B;
@@ -132,6 +138,25 @@ namespace {
         }
     }
 
+    uint16_t RomWord(const Board &b, uint32_t addr) {
+        if (addr + 2 > b.program.size()) {
+            return 0;
+        }
+        return static_cast<uint16_t>(static_cast<uint16_t>(b.program[addr]) << 8 | b.program[addr + 1]);
+    }
+
+    int16_t RomSWord(const Board &b, uint32_t addr) {
+        return static_cast<int16_t>(RomWord(b, addr));
+    }
+
+    uint32_t RomLong(const Board &b, uint32_t addr) {
+        if (addr + 4 > b.program.size()) {
+            return 0;
+        }
+        return static_cast<uint32_t>(b.program[addr]) << 24 | static_cast<uint32_t>(b.program[addr + 1]) << 16 |
+               static_cast<uint32_t>(b.program[addr + 2]) << 8 | b.program[addr + 3];
+    }
+
     void PushCentered(float cx, float cy, float hw, float hh, HitBox::Kind kind, std::vector<HitBox> &out) {
         const float x0 = cx - hw, y0 = cy - hh, x1 = cx + hw, y1 = cy + hh;
         if (x1 < 0 || x0 >= 320 || y1 < 0 || y0 >= 224) {
@@ -140,29 +165,68 @@ namespace {
         out.push_back({x0, y0, x1, y1, kind, 2});
     }
 
+    void PushObjBoxes(const Board &b, uint32_t obj, int scrollX, int scrollY, HitBox::Kind kind, bool disc,
+                      std::vector<HitBox> &out) {
+        const uint8_t flags = Byte(b, obj);
+        if ((flags & 0x80u) == 0 || (Byte(b, obj + 0x18) & 0x80u) == 0) {
+            return;
+        }
+        const uint16_t fid = Word(b, obj + 0x04);
+        const uint16_t maxFid = RomWord(b, 0x032004u);
+        if (fid >= maxFid) {
+            return;
+        }
+        const uint16_t idx = RomWord(b, 0x078004u + static_cast<uint32_t>(fid) * 2u);
+        if (idx == 0) {
+            return;
+        }
+        const uint32_t tblBase = RomLong(b, 0x078000u);
+        const uint32_t ptr = RomLong(b, tblBase + idx);
+        if (ptr == 0 || ptr + 16 > b.program.size()) {
+            return;
+        }
+        // Disc collision (0x01A8BE): while lobbed high (bit 7 of +0x21 and rising or altitude >= 3), the disc
+        // cannot be caught in midair; the game instead tests players against the landing point (+0x52, +0x54 + 4).
+        const bool airborne =
+            disc && (Byte(b, obj + 0x21) & 0x80u) != 0 && (SWord(b, obj + 0x48) >= 0 || SWord(b, obj + 0x44) >= 3);
+        const int ox = airborne ? SWord(b, obj + 0x52) : SWord(b, obj + 0x06);
+        const int oy = airborne ? SWord(b, obj + 0x54) + 4 : SWord(b, obj + 0x0A);
+        for (int n = 0; n < 8; n++) {
+            const uint32_t e = ptr + static_cast<uint32_t>(n) * 0xAu;
+            if (e + 16 > b.program.size()) {
+                break;
+            }
+            int dx = RomSWord(b, e + 8);
+            if (flags & 0x10u) {
+                dx = -dx;
+            }
+            const int dy = RomSWord(b, e + 0xA);
+            const float cx = static_cast<float>(ox + dx + scrollX);
+            const float cy = static_cast<float>(oy + dy + scrollY - 16);
+            if (airborne) {
+                PushCentered(cx, cy, 1.5f, 1.5f, kind, out);
+                break;
+            }
+            const float hw = static_cast<float>(RomSWord(b, e + 0xC));
+            const float hh = static_cast<float>(RomSWord(b, e + 0xE));
+            if (hw > 0 && hh > 0) {
+                PushCentered(cx, cy, hw, hh, kind, out);
+            }
+            if (disc || b.program[e + 6] == 0) {
+                break;
+            }
+        }
+    }
+
     void ReadBoxes(const Board &b, std::vector<HitBox> &out) {
         if (b.frame < 800 || (Word(b, kP1Obj) & 0x8000u) == 0 || (Word(b, kP2Obj) & 0x8000u) == 0) {
             return;
         }
-        // Player 1 & Player 2 catch/body boxes (screen coords at +0x14, +0x16, shifted -16 for Neo Geo picY)
-        const float p1x = static_cast<float>(Word(b, kP1Obj + 0x14));
-        const float p1y = static_cast<float>(Word(b, kP1Obj + 0x16)) - 16.0f;
-        const float p2x = static_cast<float>(Word(b, kP2Obj + 0x14));
-        const float p2y = static_cast<float>(Word(b, kP2Obj + 0x16)) - 16.0f;
-        if (p1x > 0 && p1x < 320) {
-            PushCentered(p1x, p1y, 12.0f, 16.0f, HitBox::Ship, out);
-        }
-        if (p2x > 0 && p2x < 320) {
-            PushCentered(p2x, p2y, 12.0f, 16.0f, HitBox::Body, out);
-        }
-        // Disc box (flying or held: screen coords at +0x14, +0x16 with sprite flag bit 15 masked off)
-        if ((Word(b, kDiscObj) & 0x8000u) != 0) {
-            const float dx = static_cast<float>(Word(b, kDiscObj + 0x14) & 0x01FFu);
-            const float dy = static_cast<float>(Word(b, kDiscObj + 0x16) & 0x01FFu) - 16.0f;
-            if (dx > 0 && dx < 320 && dy > 0 && dy < 224) {
-                PushCentered(dx, dy, 8.0f, 8.0f, HitBox::Bullet, out);
-            }
-        }
+        const int sx = SWord(b, kScrollX);
+        const int sy = SWord(b, kScrollY);
+        PushObjBoxes(b, kP1Obj, sx, sy, HitBox::Ship, false, out);
+        PushObjBoxes(b, kP2Obj, sx, sy, HitBox::Body, false, out);
+        PushObjBoxes(b, kDiscObj, sx, sy, HitBox::Bullet, true, out);
     }
 
     int UnseenTo(Board &b, int stage) {
