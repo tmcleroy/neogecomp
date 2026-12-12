@@ -171,7 +171,10 @@ const std::vector<recomp::FeatureInfo> &AllFeatures();
 // The game program's own features, after the toolkit's: the Arcade monitor page (port/main.cpp). Given once, before
 // AllFeatures is first asked (the headless runners give none)
 void AddProgramFeatures(std::vector<recomp::FeatureInfo> features);
-enum class ToolkitFeature { Screen, Scaling, Shader, ScanlineDirection, RunAhead, InputLag, PracticePoint, Rewind, FastForward, InputDisplay, SpeedReadout, Slowdown };
+// The Game page's subpage of the ways to less input lag than the board (run-ahead, early frame)
+inline constexpr const char *kInputLatencyPage = "Input latency";
+
+enum class ToolkitFeature { Screen, Scaling, Shader, ScanlineDirection, RunAhead, EarlyFrame, InputLag, PracticePoint, Rewind, FastForward, InputDisplay, SpeedReadout, Slowdown };
 size_t FeatureIndex(ToolkitFeature feature);
 // (the Shader feature's Your own: kYourOwnShader, runtime/own_shader.h)
 size_t FeatureIndex(const std::string &name);

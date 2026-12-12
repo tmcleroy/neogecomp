@@ -67,17 +67,25 @@ namespace {
              0, {"Auto", "Vertical", "Horizontal"}, {"auto", "vertical", "horizontal"}, {"auto", "horizontal"}},
             // (kept by name: before Auto the numbers were Off and the frames, 0 to 4, and they still are; Auto is written
             // with no number, which an older build reads as its default, Off. port/auto_ahead.h)
-            {"run_ahead", "Game", "Run-ahead",
+            {"run_ahead", kInputLatencyPage, "Run-ahead",
              "Takes out lag the game itself has. These games show the result of a press some frames after it; with run-ahead "
              "the port runs the game that many frames further each frame, unseen, and shows that picture, so the screen answers "
              "sooner. The game plays exactly the same (the same frames, scores and slowdown); only the picture is ahead. "
-             "Too many frames shows a jump when you press; the right number is the game's own lag. Costs processor time: each "
-             "frame ahead is one more of the board's frames run in every frame. Auto: as many as "
-             "this machine has time for, from none to 2: fewer as soon as frames start coming late, more again once a few "
-             "seconds show the next fits, so a heavy stretch brings back a frame or two of lag instead of dropping frames "
-             "(the input lag readout shows the number in use). Online none is run, Auto or not: rollback does its work.",
+             "Never more frames than the game's own lag less one (the input lag readout finds it in play), so the first frame "
+             "of a press is never skipped. Costs processor time: each frame ahead is one more of the board's frames run in "
+             "every frame. Auto: as many as this machine has time for, from none to 3 (capped at what can be hidden): fewer "
+             "as soon as frames start coming late, more again once a few seconds show the next fits. Online too, each "
+             "player's own: the other player's moves in the frames ahead are guessed, and put right as they come.",
              0, {"Off", "Auto", "1 frame", "2 frames", "3 frames", "4 frames"}, {"off", "auto", "1", "2", "3", "4"},
              {"off", "1", "2", "3", "4"}},
+            // (early_frame: port/early_frame.h, port/main.cpp)
+            {"early_frame", kInputLatencyPage, "Early frame (experimental)",
+             "A press or a release starts the game's next frame at once, instead of waiting for the board's next one: up to a "
+             "frame (8 ms on average) taken off the input lag, beside what run-ahead takes. The frames after it keep the "
+             "board's pace, so the game's speed is the same; the picture before the press is shown for less than a frame. "
+             "What is pressed together, buttons and directions, is read together, as on the board. Online too, each player's "
+             "own, where the input delay is 0. With VSync off only (with it on, the frame still waits for the screen).",
+             0, {}},
             // (port/keep_awake.h. The first choice, 0, is the default, Full, as Slowdown's On; each machine's own
             // online, port/netplay.cpp. Kept by name: before Full was the default, 0 was Light, the default, 1 Off and
             // 2 Full. An old 0, which a file has whenever another setting was changed, is read as Full, the default
@@ -366,7 +374,7 @@ bool Watching() {
 size_t FeatureIndex(ToolkitFeature feature) {
     // (by name: the list has features only some builds have, touch_controls on Android, so a place in it is not the
     // enum's)
-    static const char *const kNames[] = {"screen", "scaling", "shader", "scanline_direction", "run_ahead", "input_lag",
+    static const char *const kNames[] = {"screen", "scaling", "shader", "scanline_direction", "run_ahead", "early_frame", "input_lag",
                                          "practice_point", "rewind", "fast_forward", "input_display", "speed_readout", "slowdown"};
     static_assert(sizeof kNames / sizeof kNames[0] == static_cast<size_t>(ToolkitFeature::Slowdown) + 1);
     static const std::vector<size_t> at = [] {

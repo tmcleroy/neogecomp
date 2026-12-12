@@ -21,6 +21,7 @@
 // Input lag (docs/LAG.md): the host's devices are read when the game reads its ports (once a frame, in its vertical
 // sync interrupt), not at the top of the host's loop, and each frame is shown as soon as it is done.
 #include "auto_ahead.h"
+#include "early_frame.h"
 #include "keep_awake.h"
 #include "../machine/read_file.h"
 #include "../machine/board.h"
@@ -146,7 +147,7 @@ const char *const kOnlineTrainingRows[] = {"training_clock", "training_health", 
 // The order a page's rows come in: those most often changed first (the rest after them, as the game lists them)
 int MenuRank(const std::string &name) {
     static const char *const kOrder[] = {
-        "free_play", "system_mode", "slowdown", "start_in", "run_ahead", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
+        "free_play", "system_mode", "slowdown", "start_in", "run_ahead", "early_frame", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
         "shader", "aspect", "scaling", "overlay_opacity", "fps_counter", "input_lag", "speed_readout", "gadgets", // Display
         "sound_filter",                                                                              // Sound
         "training_clock", "training_health", "training_power", "training_combo", "training_history", "input_display",
@@ -2509,6 +2510,8 @@ int main(int argc, char **argv) {
                                 "whether or not it is on in training."});
             mc.pages.push_back({port::kSavedMatches, port::kReplays, "", false});
         }
+        // (the Input latency page under Game: Run-ahead and Early frame, matching cps2recomp)
+        mc.pages.push_back({kInputLatencyPage, "Game", "Less input lag than the board, each its own way. The game plays the same with any of them.", false});
         // (the Replay slots page, the Capture tab's with Scene export: your own play recorded by hand)
         mc.pages.push_back({kReplaysPage, "Game", "Your play recorded and played again exactly, a replay in each of its slots (not the save states').", false});
         // (the Video page under Game, the Capture tab's first: port/video_record.h)
@@ -4437,6 +4440,8 @@ int main(int argc, char **argv) {
     netGame.keepAt = [&](int which) { hw.NetKeep(which); };
     netGame.back = [&](int which) { hw.NetBack(which); };
     netGame.drop = [&](int which) { hw.NetDrop(which); };
+    netGame.keepEarly = [&]() { hw.EarlyKeep(); };
+    netGame.backEarly = [&]() { hw.EarlyBack(); };
     netGame.hash = [&]() {
         const uint64_t h = board->StateHash();
         return static_cast<uint32_t>(h ^ (h >> 32));
@@ -4452,6 +4457,9 @@ int main(int argc, char **argv) {
         now.result = !now.versus ? -1 : one == 1 && two == 1 ? 0 : one == 1 ? 1 : 2;
         return now;
     };
+    struct {
+        uint64_t ns = 0, count = 0;
+    } boardTime; // (the board's frames run, the game's own, rollbacks and those ahead, and their time: Auto's measure)
     // A frame of the match: player 1's and 2's controls (their stick and buttons, Start and the coin), shown and heard
     // or run unseen and unheard (its sound dropped)
     netGame.step = [&](const uint16_t *players, bool shown) {
@@ -4465,6 +4473,7 @@ int main(int argc, char **argv) {
         controls.forced = forced;
         controls.readThisFrame = false;
         beforeFrame();
+        const uint64_t netBoardFrom = SDL_GetTicksNS();
         if (shown) {
             hw.BeforeFrame();
             board->RunFrame();
@@ -4474,6 +4483,8 @@ int main(int argc, char **argv) {
             hw.NetFrame();
             hw.Sound().resize(sound);
         }
+        boardTime.ns += SDL_GetTicksNS() - netBoardFrom;
+        boardTime.count++;
         if (!controls.readThisFrame) {
             controls.Read();
         }
@@ -4851,14 +4862,46 @@ int main(int argc, char **argv) {
     bool autoWas = false;
     const int aheadCycle = getenv("NEOGECOMP_AHEAD_FORCE_CYCLE") ? atoi(getenv("NEOGECOMP_AHEAD_FORCE_CYCLE")) : 0;
     const bool aheadLog = getenv("NEOGECOMP_AHEAD_LOG") != nullptr;
-    struct {
-        uint64_t ns = 0, count = 0;
-    } boardTime; // (the board's frames run, the game's own and those ahead, and their time: Auto's measure)
     uint64_t boardNsTop = 0, boardNsSeen = 0, boardCountSeen = 0;
-    // (the frames ahead as set: the setting's, or Auto's level)
+    const size_t earlyFrameAt = FeatureIndex(ToolkitFeature::EarlyFrame);
+    auto earlyFrameOn = [&]() { return earlyFrameAt < features.size() && features[earlyFrameAt] != 0; };
+    // The frames run-ahead can hide (lag.game - 1; -1 while not found yet)
+    auto hideable = [&]() { return lag.game > 0 ? lag.game - 1 : -1; };
+    // (the frames ahead as set: the setting's, or Auto's level, capped at what can be hidden)
     auto aheadSet = [&]() {
         const int set = features[FeatureIndex(ToolkitFeature::RunAhead)];
-        return set == neogecomp::kRunAheadAuto ? autoAhead.Level() : neogecomp::RunAheadFrames(set);
+        return neogecomp::AheadFrames(set, autoAhead.Level(), hideable());
+    };
+    // Early frame (port/early_frame.h): a press starts the next frame at once; until the board would have read the
+    // controls, the frame can be run again with chords (buttons + directions) that arrive just after
+    struct Early {
+        bool started = false, pending = false;
+        uint64_t before = 0, read = 0;
+        uint32_t readPads[3] = {};
+        uint16_t netRead = 0;
+        size_t attemptSize = 0, replaySize = 0, instantSize = 0;
+        uint64_t frames = 0, agains = 0;
+    } early;
+    auto earlySettle = [&]() {
+        early.pending = false;
+        if (net) {
+            net->SendHeld();
+        }
+    };
+    auto anyAutofire = [&]() {
+        const auto &all = AllFeatures();
+        for (size_t i = 0; i < features.size() && i < all.size(); i++) {
+            if (features[i] != 0 && all[i].name.rfind("autofire_", 0) == 0) {
+                return true;
+            }
+        }
+        return false;
+    };
+    auto earlyMay = [&]() {
+        return !checkVideo && !paused && !menu.IsOpen() && speed == recomp::layout::kFull && !booting &&
+               !(ThisGame().unseen && ThisGame().unseen(*board, features) >= 0) &&
+               !replaying && !replayRun.playing && !matches.playing && !rollbackTest && !(net && net->Watching()) &&
+               !(controls.touch && controls.touch->Shown()) && !anyAutofire();
     };
     // (the scripted controls, --press and --system, as they are at frame `f`: checks)
     auto scriptAt = [&](uint64_t f) {
@@ -4869,12 +4912,12 @@ int main(int argc, char **argv) {
             }
         }
     };
-    // (whether the board may run on kept: run-ahead 1 and nothing else wanting the game's own frames, or the board)
+    // (whether the board may run on kept: run-ahead 1 or 2 and nothing else wanting the game's own frames, or the board)
     auto aheadKeepable = [&]() {
         const bool toolsOn = features[FeatureIndex(ToolkitFeature::PracticePoint)] || features[FeatureIndex(ToolkitFeature::Rewind)] ||
                              features[FeatureIndex(ToolkitFeature::FastForward)];
-        return aheadKeep && (aheadSet() == 1 || aheadSet() == 2) && !checkVideo && !paused && !menu.IsOpen() &&
-               speed == recomp::layout::kFull && !toolsOn && !lagOn() && !rollbackTest && !replaying && !net && !waitingHost &&
+        return aheadKeep && (aheadSet() == 1 || aheadSet() == 2) && !earlyFrameOn() && !checkVideo && !paused && !menu.IsOpen() &&
+               speed == recomp::layout::kFull && !toolsOn && !lag.look && !rollbackTest && !replaying && !net && !waitingHost &&
                !replayWanted && !replayRun.recording && !replayRun.playing &&
                !matches.recording && !(featureOn("match_replays") && matchFighting() && !matchWasFighting) && // (a match begins from the board as the game has it)
                !booting && !(ThisGame().unseen && ThisGame().unseen(*board, features) >= 0);
@@ -6013,10 +6056,11 @@ int main(int argc, char **argv) {
             replaying = false;
             say("YOURS FROM HERE");
         }
-        // (the input lag readout's look at the game, in play, now and then)
-        if (lagOn() != lag.wasOn) {
+        // (the input lag readout's look at the game, in play, now and then: also runs when Run-ahead is on so its cap knows the game's lag)
+        const bool lagSearchOn = lagOn() || features[FeatureIndex(ToolkitFeature::RunAhead)] != 0;
+        if (lagSearchOn != lag.wasOn) {
             lag = {};
-            lag.wasOn = lagOn();
+            lag.wasOn = lagSearchOn;
             hw.LookDrop();
         }
         if (lag.wasOn && !unseen && !booting && !replaying && !replayRun.playing && !fast && !checkVideo) {
@@ -6033,6 +6077,9 @@ int main(int argc, char **argv) {
             }
         }
         bool lateFrame = false, matchView = false;
+        const bool earlyRun = early.started && earlyMay();
+        early.started = false;
+        early.pending = false;
         const bool frameTaken = aheadKept.taken && !netOn;
         if (frameTaken) {
             // (the frame ahead, run last time, is this one: its sound now)
@@ -6040,7 +6087,11 @@ int main(int argc, char **argv) {
             lateFrame = aheadKept.took.late;
             hw.Sound().insert(hw.Sound().end(), aheadKept.took.sound.begin(), aheadKept.took.sound.end());
         } else if (netOn) {
-            net->Frame(netGame, netControls()); // (online: rollback first if a guess was wrong, then the frame: netGame.step)
+            early.netRead = netControls();
+            net->Frame(netGame, early.netRead, earlyRun); // (online: rollback first if a guess was wrong, then the frame: netGame.step)
+            if (earlyRun) {
+                early.pending = true;
+            }
             if (net->Resets() != netResetsSeen) {
                 // (Reset game was done before this frame, on both sides alike: who asked, said where the chat is)
                 netResetsSeen = net->Resets();
@@ -6256,6 +6307,13 @@ int main(int argc, char **argv) {
             hw.NetDrop(0);
             controls.forced = before;
         }
+        if (earlyRun) {
+            hw.EarlyKeep();
+            early.attemptSize = attempt.size();
+            early.replaySize = replayRun.frames.size();
+            early.instantSize = instant.inputs.size();
+            early.pending = true;
+        }
         controls.readThisFrame = false;
         beforeFrame();
         const uint64_t boardFrom = SDL_GetTicksNS();
@@ -6266,6 +6324,11 @@ int main(int argc, char **argv) {
         boardTime.count++;
         } // (not a match replay's frames)
         }
+        early.before = early.read;
+        early.readPads[0] = board->inputs[0];
+        early.readPads[1] = board->inputs[1];
+        early.readPads[2] = board->system;
+        early.read = port::PackEarlyControls(board->inputs[0], board->inputs[1]);
         // (the game's own speed: whether it had a new picture this frame, over the last second)
         lateFrames -= late[lateAt];
         late[lateAt] = lateFrame;
@@ -6396,8 +6459,9 @@ int main(int argc, char **argv) {
             }
             continue; // (straight to the title: the boot not shown; a check's picture of a frame of it still is)
         }
-        // (nor stopped, a frame on at a time, slowed or faster: there the frame shown is the game's own, as cps2recomp's)
-        const bool aheadMay = !(checkVideo || rewinding || unseen || booting || paused || replayRun.skipTo || matches.playing || speed != recomp::layout::kFull);
+        // (nor stopped, a frame on at a time, slowed or faster, or watching online: there the frame shown is the game's own)
+        const bool aheadMay = !(checkVideo || rewinding || unseen || booting || paused || replayRun.skipTo || matches.playing ||
+                                speed != recomp::layout::kFull || (netOn && net->Watching()));
         const int ahead = aheadMay ? aheadSet() : 0;
         const bool wantPixels = (!useGpu && !shading) || pictures || shots.count(frameCount) || sideArtAt.count(frameCount) ||
                                 (recorder.Recording() && exportVideoFile.empty()); // (Record video: the picture as shown)
@@ -6409,6 +6473,7 @@ int main(int argc, char **argv) {
             hw.NetBack(aheadKept.frames.front().place);
             aheadForget();
         }
+        bool aheadBegun = false;
         if (keepAhead) {
             // (the frames ahead run as the game's own, each kept before it is run, and the board left at the last:
             // aheadKept. Those still ahead from the last frame are kept as they are: their controls are these)
@@ -6416,13 +6481,27 @@ int main(int argc, char **argv) {
                 aheadRun(aheadHeld);
             }
         } else if (ahead > 0) {
-            hw.BeginAhead();
-            for (int i = 0; i < ahead; i++) {
-                beforeFrame();
-                const uint64_t from = SDL_GetTicksNS();
-                hw.AheadFrame();
-                boardTime.ns += SDL_GetTicksNS() - from;
-                boardTime.count++;
+            uint16_t netShown[2] = {};
+            if (!netOn || net->ShownFrame(netShown)) {
+                hw.BeginAhead();
+                aheadBegun = true;
+                for (int i = 0; i < ahead; i++) {
+                    uint32_t forcedNet[3];
+                    const uint32_t *forcedWas = controls.forced;
+                    if (netOn) {
+                        netForced(netShown, board->frame, forcedNet);
+                        controls.forced = forcedNet;
+                        controls.readThisFrame = false;
+                    }
+                    beforeFrame();
+                    const uint64_t from = SDL_GetTicksNS();
+                    hw.AheadFrame();
+                    boardTime.ns += SDL_GetTicksNS() - from;
+                    boardTime.count++;
+                    if (netOn) {
+                        controls.forced = forcedWas;
+                    }
+                }
             }
         }
         // What is written over the picture (the tools' notes), from the frame shown (with run-ahead, the frame ahead)
@@ -6623,16 +6702,17 @@ int main(int argc, char **argv) {
                 lag.presses++;
             }
         }
-        if (ahead > 0 && aheadKept.frames.empty()) {
+        if (aheadBegun) {
             hw.EndAhead();
         }
         // (run-ahead's Auto: its level for the frames from the next on, from this frame's time, port/auto_ahead.h. Only
         // here, between frames: the frames still ahead are kept or put back at the next as at a change in the menu)
-        if (features[FeatureIndex(ToolkitFeature::RunAhead)] == neogecomp::kRunAheadAuto && !net) {
+        if (features[FeatureIndex(ToolkitFeature::RunAhead)] == neogecomp::kRunAheadAuto && !(net && net->Watching())) {
             if (!autoWas) {
                 autoAhead.Reset();
                 autoWas = true;
             }
+            autoAhead.Cap(neogecomp::AutoCap(hideable()));
             const double hostMs = static_cast<double>(frameWorkNs) / 1e6;
             bool changed = false;
             if (aheadCycle > 0) {
@@ -6924,7 +7004,113 @@ int main(int argc, char **argv) {
         next += fast ? frameTime / 6 : frameTime * rate.ticks / rate.frames;
         const auto now = std::chrono::steady_clock::now();
         if (next > now) {
-            if (!aheadKept.frames.empty() && aheadEarlyOn) {
+            if (earlyFrameOn() && !fast && speed == recomp::layout::kFull && !(net && net->Watching())) {
+                // Early frame (port/early_frame.h): start the next frame as soon as the controls change (at most a
+                // frame early, keeping the board's clock), and run an early frame again if chords arrive before due
+                const auto earliest = next - frameTime;
+                const auto slice = std::chrono::microseconds(500);
+                for (auto at = now; at < next; at = std::chrono::steady_clock::now()) {
+                    const bool due = at >= earliest;
+                    if (due || early.pending) {
+                        uint32_t sampled[3] = {};
+                        const bool sampledOk = controls.Sample(sampled);
+                        const uint64_t heldPacked = sampledOk ? port::PackEarlyControls(sampled[0], sampled[1]) : early.read;
+                        const port::EarlyStep step = port::EarlyLook(early.before, early.read, heldPacked, early.pending, due, sampledOk && earlyMay());
+                        if (step == port::EarlyStep::Again) {
+                            const uint64_t amended = port::EarlyAmendedAll(early.before, early.read, heldPacked);
+                            if (amended != early.read) {
+                                uint32_t players[3] = {static_cast<uint32_t>(amended & 0xFFu),
+                                                       static_cast<uint32_t>((amended >> 16) & 0xFFu), early.readPads[2]};
+                                early.read = amended;
+                                early.readPads[0] = players[0];
+                                early.readPads[1] = players[1];
+                                early.agains++;
+                                const size_t soundBefore = hw.Sound().size();
+                                if (netOn) {
+                                    const uint16_t netCtrl = static_cast<uint16_t>((early.netRead & ~0xFFu) | (players[net->Local()] & 0xFFu));
+                                    early.netRead = netCtrl;
+                                    net->Amend(netGame, netCtrl);
+                                    hw.Sound().resize(soundBefore);
+                                } else {
+                                    hw.EarlyBack();
+                                    const uint32_t *forcedWas = controls.forced;
+                                    controls.forced = players;
+                                    controls.readThisFrame = false;
+                                    beforeFrame();
+                                    hw.BeforeFrame();
+                                    board->RunFrame();
+                                    hw.AfterFrame(false);
+                                    if (!controls.readThisFrame) {
+                                        controls.Read();
+                                    }
+                                    if (ThisGame().afterFrame) {
+                                        ThisGame().afterFrame(*board, hooked());
+                                    }
+                                    controls.forced = forcedWas;
+                                    hw.Sound().resize(soundBefore);
+                                    if (attempt.size() > early.attemptSize) {
+                                        attempt.back() = {{players[0], players[1], players[2]}};
+                                    }
+                                    if (replayRun.recording && replayRun.frames.size() > early.replaySize) {
+                                        replayRun.frames.back() = {{players[0], players[1], players[2]}};
+                                    }
+                                    if (instant.inputs.size() > early.instantSize) {
+                                        instant.inputs.back() = {{players[0], players[1], players[2]}};
+                                    }
+                                }
+                                // Re-run ahead frames (if enabled) and present the amended picture in place of the first
+                                bool amendAheadBegun = false;
+                                if (ahead > 0) {
+                                    uint16_t netShown[2] = {};
+                                    if (!netOn || net->ShownFrame(netShown)) {
+                                        hw.BeginAhead();
+                                        amendAheadBegun = true;
+                                        for (int i = 0; i < ahead; i++) {
+                                            uint32_t forcedNet[3];
+                                            const uint32_t *forcedWas = controls.forced;
+                                            if (netOn) {
+                                                netForced(netShown, board->frame, forcedNet);
+                                                controls.forced = forcedNet;
+                                                controls.readThisFrame = false;
+                                            }
+                                            beforeFrame();
+                                            hw.AheadFrame();
+                                            if (netOn) {
+                                                controls.forced = forcedWas;
+                                            }
+                                        }
+                                    }
+                                }
+                                turnPicture(wantPixels);
+                                presentPicture();
+                                if (amendAheadBegun) {
+                                    hw.EndAhead();
+                                }
+                                boardNsSeen = boardTime.ns;
+                                boardCountSeen = boardTime.count;
+                            }
+                            if (due) {
+                                earlySettle();
+                            }
+                            continue;
+                        }
+                        if (due && early.pending) {
+                            earlySettle();
+                        }
+                        if (step == port::EarlyStep::Start) {
+                            early.frames++;
+                            early.started = true;
+                            break;
+                        }
+                    }
+                    const auto to = std::min(next, std::chrono::steady_clock::now() + slice);
+                    if (awake::Mode() >= 2 || (awake::Mode() == 1 && to > next - std::chrono::milliseconds(3))) {
+                        awake::SpinWhile([&]() { return std::chrono::steady_clock::now() >= to; });
+                    } else {
+                        std::this_thread::sleep_until(to);
+                    }
+                }
+            } else if (!aheadKept.frames.empty() && aheadEarlyOn) {
                 waitAhead(next); // (the same, and the frames ahead run again early if the controls change)
             } else {
                 awake::PaceUntil(next); // (slept, or the last of it spun: Processor between frames, port/keep_awake.h)
@@ -6932,6 +7118,10 @@ int main(int argc, char **argv) {
         } else if (now - next > frameTime * 4) {
             next = now; // (fell behind: start again from now)
         }
+    }
+    if (early.frames) {
+        fprintf(stderr, "early frame: %llu frames started early by a press (%llu amended)\n",
+                static_cast<unsigned long long>(early.frames), static_cast<unsigned long long>(early.agains));
     }
     arcade.Close(); // (the desktop's mode as it was)
     sceneExport.StopClip(true); // (a scene clip still recording: its frames so far kept, its writers done before the end)

@@ -208,7 +208,7 @@ public:
 
 private:
     std::vector<uint32_t> m_picture;
-    std::vector<uint8_t> m_kept[2], m_traded;
+    std::vector<uint8_t> m_kept[4], m_traded;
     // The 68000's own cycle origin for the current frame and line (equals l.frameStart / l.lineStart at cpuSpeed == 1;
     // advances by cpuSpeed * board cycles when overclocked so sound, video, raster timer and RTC stay at 12 MHz)
     uint64_t m_cpuFrameStart = 0, m_cpuLineStart = 0;
