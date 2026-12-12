@@ -252,9 +252,10 @@ struct Hw {
         }
     }
     // Run-ahead: the board kept, frames run on for their picture only (drawn by the GPU as each is made), and the board
-    // put back. The GPU keeps nothing of a frame but its picture, so nothing of it needs putting back
+    // put back. Uses slot 2 so online run-ahead never collides with Netplay's anchors in slots 0 and 1.
+    static constexpr int kAheadSlot = 2, kEarlySlot = 3;
     void BeginAhead() {
-        board->KeepNow();
+        board->KeepNow(false, kAheadSlot);
         if (useGpu) {
             gpu.AheadWork(true);
         }
@@ -267,7 +268,15 @@ struct Hw {
         if (useGpu) {
             gpu.AheadWork(false);
         }
-        board->PutBack();
+        board->PutBack(kAheadSlot);
+    }
+    // Early frame (port/early_frame.h): the board kept exact before a frame that may be run again with chords
+    void EarlyKeep() {
+        board->KeepNow(true, kEarlySlot);
+    }
+    void EarlyBack() {
+        board->PutBack(kEarlySlot);
+        framePictures = ~0u;
     }
     // The input lag readout's looks (port/main.cpp), spread over the frames shown: the board as it is now set aside
     // twice (LookKeep: the moment both of a look's runs start from), then, a frame at a time between the game's own,

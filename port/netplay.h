@@ -83,6 +83,8 @@ struct NetGame {
     virtual void Keep(int which) = 0;
     virtual void BackTo(int which) = 0;
     virtual void Drop(int which) = 0;
+    virtual void KeepEarly() {}
+    virtual void BackEarly() {}
     virtual void Step(const uint16_t players[2], bool shown) = 0;
     virtual uint32_t StateHash() = 0;
     virtual double FrameSeconds() const = 0; // (the board's frame)
@@ -363,7 +365,12 @@ public:
     // (tests: --net-log FILE) every confirmed frame's controls, both players', and its hash (dearer: every frame hashed)
     FILE *controlsLog = nullptr;
     // The frame, with this side's player's controls: rollback first if a guess was wrong, then the frame itself
-    void Frame(NetGame &game, uint16_t controls);
+    // (`hold`, Early frame's: its controls are not sent until SendHeld, Amend may change them until then)
+    void Frame(NetGame &game, uint16_t controls, bool hold = false);
+    bool Amend(NetGame &game, uint16_t controls);
+    void SendHeld();
+    // Both players' controls as the newest shown frame ran with them (online run-ahead): false while watching or before the first
+    bool ShownFrame(uint16_t players[2]) const;
     // Before the match's first frame, while the game runs frames of its own (the boot, run unseen on both sides): this
     // side's controls so far sent and the other side's taken, so neither thinks the other has gone
     void KeepAlive();
@@ -661,6 +668,11 @@ private:
     uint64_t saidAt = 0;
     std::vector<std::string> heard;
     void SendChat(uint64_t now);
+
+    // Early frame (port/early_frame.h): controls held back until settled, and the newest shown frame's controls (online run-ahead)
+    bool holding = false;
+    std::array<uint16_t, 2> shownWith{};
+    bool shownRan = false;
 
     void Send(const std::vector<uint8_t> &packet);
     void SendTo(const NetAddress &to, const std::vector<uint8_t> &packet);

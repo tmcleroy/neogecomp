@@ -38,10 +38,27 @@ inline constexpr int kRunAheadAuto = 1;
 inline constexpr int RunAheadFrames(int choice) {
     return choice >= 2 ? choice - 1 : 0;
 }
+// The most frames Auto runs ahead until the game's own lag is known
+inline constexpr int kAutoUntilKnown = 1;
+// The frames run-ahead can hide (`hideable`): the game's own frames after the one a press first shows in
+// (lag.game - 1), online too (never the match's delay); -1 while the lag is not found yet.
+inline constexpr int AutoCap(int hideable) {
+    return hideable >= 0 ? (hideable < 3 ? hideable : 3) : kAutoUntilKnown;
+}
+// The frames run ahead for a choice of the setting, Auto's level now and what can be hidden (-1: not known yet).
+// Never past what can be hidden; a fixed choice runs as chosen until that is known.
+inline constexpr int AheadFrames(int choice, int autoLevel, int hideable) {
+    if (choice == kRunAheadAuto) {
+        const int cap = AutoCap(hideable);
+        return autoLevel < cap ? autoLevel : cap;
+    }
+    const int chosen = RunAheadFrames(choice);
+    return hideable >= 0 && hideable < chosen ? hideable : chosen;
+}
 
 class AutoAhead {
 public:
-    static constexpr int kMost = 2;          // the most frames ahead Auto chooses
+    static constexpr int kMost = 3;          // the most frames ahead Auto chooses
     static constexpr int kDownWindow = 30;   // frames looked at for a step down (half a second)
     static constexpr int kDownLate = 3;      // ... and the frames over the board's frame in them that step down
     static constexpr int kUpWindow = 180;    // frames at a level before a step up (3 s): the window it is judged on
@@ -61,11 +78,23 @@ public:
         Clear();
     }
     int Level() const { return m_level; }
+    // The most frames Auto may be at (AutoCap, from the game's own lag): a level past it is taken off at once, and none is
+    // stepped up to past it
+    void Cap(int most) { m_cap = std::min(std::max(most, 0), kMost); }
+    int Capped() const { return m_cap; }
     // A frame shown, at the board's pace: `hostMs`, the port's time for it (port/host_time.h); `otherMs`, the part
     // of that not running the board's frames; `boardMs`, the time a board frame took in it (its own, each ahead, and
     // any run again in the wait before it; < 0: none run). True when the level changes (Why says how)
     bool Frame(double hostMs, double otherMs, double boardMs) {
         const bool late = hostMs > m_frameMs;
+        if (m_level > m_cap) {
+            snprintf(m_why, sizeof m_why, "%d -> %d: the game's own lag is %d frames", m_level, m_cap, m_cap);
+            m_downs++;
+            m_level = m_cap;
+            m_hold = kUpWindow;
+            Clear();
+            return true;
+        }
         Count(late);
         Sample &s = m_ring[m_at % kUpWindow];
         s = {late, static_cast<float>(otherMs), static_cast<float>(boardMs)};
@@ -87,7 +116,7 @@ public:
             Clear();
             return true;
         }
-        if (m_level < kMost && m_seen >= m_hold && LateIn(kUpWindow) <= kUpLateMost) {
+        if (m_level < m_cap && m_seen >= m_hold && LateIn(kUpWindow) <= kUpLateMost) {
             std::vector<float> other, board;
             for (int i = 1; i <= std::min(kUpWindow, m_seen); i++) {
                 const Sample &x = m_ring[(m_at - i) % kUpWindow];
@@ -126,7 +155,10 @@ public:
     const char *Why() const { return m_why; }
     // What it did, for the end of the run: frames at each level, those over the board's frame, the changes
     void Report(FILE *out) const {
-        const uint64_t all = m_frames[0] + m_frames[1] + m_frames[2];
+        uint64_t all = 0;
+        for (int i = 0; i <= kMost; i++) {
+            all += m_frames[i];
+        }
         if (!all) {
             return;
         }
@@ -172,7 +204,7 @@ private:
     }
 
     double m_frameMs;
-    int m_level = 0;
+    int m_level = 0, m_cap = kMost;
     int m_hold = kUpWindow;
     Sample m_ring[kUpWindow] = {};
     uint64_t m_at = 0;

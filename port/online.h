@@ -35,6 +35,7 @@ struct FnGame : NetGame {
     std::function<void()> coming;
     std::function<void(int)> reset;
     std::function<void(int)> keepAt, back, drop;
+    std::function<void()> keepEarly, backEarly;
     std::function<void(const uint16_t *, bool)> step;
     std::function<uint32_t()> hash;
     std::function<FirstTo::Frame()> setFrame; // (none: no sets)
@@ -60,6 +61,8 @@ struct FnGame : NetGame {
     void Keep(int which) override { keepAt(which); }
     void BackTo(int which) override { back(which); }
     void Drop(int which) override { drop(which); }
+    void KeepEarly() override { if (keepEarly) keepEarly(); }
+    void BackEarly() override { if (backEarly) backEarly(); }
     void Step(const uint16_t players[2], bool shown) override { step(players, shown); }
     uint32_t StateHash() override { return hash(); }
     double FrameSeconds() const override { return frameSeconds; }

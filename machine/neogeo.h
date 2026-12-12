@@ -149,6 +149,9 @@ public:
         return m_picture;
     }
     bool noPicture = false;
+    // One frame less (Input latency): draw the picture after vertical blank from the VRAM the game just wrote,
+    // showing the next frame's picture a frame sooner without changing any board state (CPU, RAM, VRAM, audio).
+    bool oneFrameLess = false;
     // Frames the game gave the video something new in (always: the Neo Geo's picture is made every frame)
     uint32_t pictures = 0;
     // True on a frame where the 68000 was still busy (not waiting for vertical blank) when vertical blank arrived:
@@ -208,7 +211,7 @@ public:
 
 private:
     std::vector<uint32_t> m_picture;
-    std::vector<uint8_t> m_kept[2], m_traded;
+    std::vector<uint8_t> m_kept[4], m_traded;
     // The 68000's own cycle origin for the current frame and line (equals l.frameStart / l.lineStart at cpuSpeed == 1;
     // advances by cpuSpeed * board cycles when overclocked so sound, video, raster timer and RTC stay at 12 MHz)
     uint64_t m_cpuFrameStart = 0, m_cpuLineStart = 0;
