@@ -29,6 +29,7 @@ inline constexpr recomp::i18n::Entry kPortuguese[] = {
     {"The game's own show on a loop, with no coin in: the logos, the title, the demonstrations of play and the rankings.", "O show do próprio jogo em loop, sem ficha: os logos, o título, as demonstrações de jogo e o ranking."},
     {"Frame advance", "Avanço quadro a quadro"},
     {"Stops the game, for studying it a frame at a time: then O, Tab or a gamepad's right trigger goes on by one frame (held: frame after frame), and the frame's number is at the bottom of the picture. P, or this row again, starts it again. The game runs exactly the frames it would; the Speed row above slows it instead.", "Para o jogo, para estudá-lo quadro a quadro: depois O, Tab ou o gatilho direito de um controle avança um quadro (segurado: quadro após quadro), e o número do quadro aparece embaixo na imagem. P, ou esta linha de novo, retoma. O jogo calcula exatamente os mesmos quadros; a linha Velocidade acima o deixa mais lento."},
+    {"Custom soundtrack", "Trilha sonora personalizada"},
     {"Sound filter", "Filtro de som"},
     {"Soft", "Suave"},
     {"Overlay opacity", "Opacidade das sobreposições"},

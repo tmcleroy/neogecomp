@@ -21,6 +21,7 @@
 #include "inputs.h"
 #include "m68k.h"
 #include "neogeo_sound.h"
+#include "soundtrack.h"
 #include "neogeo_video.h"
 #include "upd4990a.h"
 
@@ -105,6 +106,7 @@ public:
     static constexpr uint64_t kCpuHz = 12000000;
     static constexpr uint64_t kLineCycles = 768;
     static constexpr uint64_t kFrameCycles = kLineCycles * NeoVideo::kLines;
+    static constexpr double kFramesPerSecond = static_cast<double>(kCpuHz) / static_cast<double>(kFrameCycles);
     static constexpr uint64_t kFrameNanoseconds = 16896000; // (202,752 cycles at 12 MHz)
     // The 68000's speed relative to the board's 12 MHz (1: arcade perfect; kOverclock: the Slowdown feature's "None
     // (overclocked)", eliminating slowdown while video, sound, raster timer and clock stay at the board's 12 MHz rate)
@@ -154,6 +156,11 @@ public:
     // True on a frame where the 68000 was still busy (not waiting for vertical blank) when vertical blank arrived:
     // the game slowed down on this frame (used by Speed readout and Speed graph to show 0-100% game speed)
     bool frameLate = false;
+
+    // The game's music from the player's files (machine/soundtrack.h): sees the game's sound commands
+    Soundtrack soundtrack;
+    // Online play leaves the sound side out of StateHash() so each player's custom soundtrack never desyncs
+    bool hashSound = true;
 
     uint64_t StateHash() const;
     uint64_t StateHashPart(uint32_t part, uint32_t parts) const;

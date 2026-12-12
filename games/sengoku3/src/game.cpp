@@ -223,7 +223,11 @@ namespace {
 } // namespace
 
 const Game &ThisGame() {
-    static const Game game = beat::MakeGame(Facts());
+    static const Game game = [] {
+        Game g = beat::MakeGame(Facts());
+        g.soundtrack = {Soundtrack::Driver::SnkTable, 0x3038, 0x20, 0, 0, 0x20, 0x0A};
+        return g;
+    }();
     return game;
 }
 

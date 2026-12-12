@@ -200,6 +200,13 @@ namespace {
              "with an AES home BIOS (neo-epo.bin, neo-po.bin or aes.rom) from neogeo.zip for console-exclusive menus, versus, "
              "practice and difficulty options; the Coin button acts as Select. Falls back to MVS if no AES BIOS is found.",
              0, {"MVS (arcade)", "AES (home console)"}, {"mvs", "aes"}},
+            // (custom_soundtrack: port/soundtrack.h; on in Enhanced, off in Pure, as cps2recomp's)
+            {"custom_soundtrack", "Sound", "Custom soundtrack",
+             "Plays your own music files in place of the board's music; the sound effects and voices are "
+             "the board's. Files named for the game's songs (songs.txt in the folder lists them) replace "
+             "those songs; a folder of any other music plays as a playlist, one file after another. The "
+             "folder is chosen on the launcher's game page. Shuffled: the playlist in a random order.",
+             recomp::kFeatureEnhanced, {"Off", "On", "On, shuffled"}},
             // (sound_filter: port/sound_filter.h, in the frontend; only what is heard, so it is each player's own online)
             {"sound_filter", "Sound", "Sound filter",
              "Softens the board's sound: what the sound chips hand over can be harsh in the treble, a hiss and grit that "

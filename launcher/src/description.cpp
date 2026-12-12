@@ -200,6 +200,12 @@ launcher::Description describe_game(const char *config) {
         return args;
     };
     d.saves_folder = true;
+    // (the custom soundtrack's files: port/soundtrack.h)
+    d.folders = {{"soundtrack", "Custom soundtrack",
+                  "Your own music, played in place of the board's music while the Custom soundtrack feature is on: a folder of music "
+                  "files (.ogg, .flac, .mp3, .wav) plays as a playlist, or files named for the game's songs replace them. None: the "
+                  "soundtrack folder in the game's own folder.",
+                  "--soundtrack"}};
     // (online play: port/netplay.h; the introduction service, its lobby and waiting room are neogecomp's own: online/)
     d.online = {"--host", "--join", port::Netplay::kDefaultPort, true,
                 "Two players, each on their own machine with the game, play its two-player game together: one hosts and gives "

@@ -15,6 +15,8 @@ C++ and runs on a Neo Geo board written for this project, not an emulator.
   records and replays.
 - **Match replays** in every fighting game: every match you play is kept, to watch again with the training displays on and to
   take over from any moment.
+- **Custom soundtracks** in every game: play your own `.ogg`, `.flac`, `.mp3` or `.wav` music in place of the board's
+  music, as a playlist or song by song, while keeping the board's sound effects and voices ([how](docs/SOUNDTRACK.md)).
 - **Arcade accurate by default**, checked frame by frame against the MiSTer NeoGeo core ([how](docs/ACCURACY.md)).
 
 More of the advanced features of its sister project, [CPS-2 Recomp](https://github.com/tmcleroy/cps2recomp), will come

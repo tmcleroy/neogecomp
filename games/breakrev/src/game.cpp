@@ -208,7 +208,11 @@ namespace {
 } // namespace
 
 const Game &ThisGame() {
-    static const Game game = fight::MakeGame(Facts());
+    static const Game game = [] {
+        Game g = fight::MakeGame(Facts());
+        g.soundtrack = {Soundtrack::Driver::SnkTable, 0x63E5, 0x00, 0, 0, 0x20, 0x0A};
+        return g;
+    }();
     return game;
 }
 

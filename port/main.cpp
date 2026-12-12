@@ -53,6 +53,7 @@
 #include "replay_file.h"
 #include "shading.h"
 #include "sound_filter.h"
+#include "soundtrack.h"
 #include "backdrop.h"
 #include "gadgets.h"
 #include "side_art.h"
@@ -148,7 +149,7 @@ int MenuRank(const std::string &name) {
     static const char *const kOrder[] = {
         "free_play", "system_mode", "slowdown", "start_in", "run_ahead", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
         "shader", "aspect", "scaling", "overlay_opacity", "fps_counter", "input_lag", "speed_readout", "gadgets", // Display
-        "sound_filter",                                                                              // Sound
+        "custom_soundtrack", "sound_filter",                                                          // Sound
         "training_clock", "training_health", "training_power", "training_combo", "training_history", "input_display",
         "training_frame_data", "training_frame_meter", "hit_boxes",                                  // Training: the fighting
         "dummy_does", "dummy_coin_keys", "dummy_slot", "dummy_record_start", "dummy_replay_start", "dummy_guard", "dummy_reversal",
@@ -589,6 +590,7 @@ int main(int argc, char **argv) {
     // (--record-video FILE: the whole run recorded, from its first frame; --export-video FILE, with --replay: the kept
     // match made into a video with no window, as fast as the machine goes, then the program ends: the launcher's Export)
     std::string recordVideoFile, exportVideoFile;
+    std::string soundtrackFolder; // (--soundtrack DIR: custom soundtrack folder; empty: soundtrack beside settings.ini)
     uint64_t saveReplayAt = 0; // (--save-replay FRAME: the Video page's Save replay chosen at that frame: checks)
     struct Held {
         uint64_t from, count;
@@ -643,6 +645,10 @@ int main(int argc, char **argv) {
             fputs(port::FeatureListFor(list).c_str(), stdout); // (the launcher's Settings page, and its note)
             return 0;
         }
+        if (a == "--list-songs") {
+            fputs(port::NamedSongs().c_str(), stdout);
+            return 0;
+        }
         if (a == "--game" && i + 1 < argc) {
             configPath = argv[++i];
         } else if (a == "--roms" && i + 1 < argc) {
@@ -651,6 +657,8 @@ int main(int argc, char **argv) {
             settingsPath = argv[++i];
         } else if (a == "--saves" && i + 1 < argc) {
             savesFolder = argv[++i];
+        } else if (a == "--soundtrack" && i + 1 < argc) {
+            soundtrackFolder = argv[++i];
         } else if (a == "--fullscreen") {
             fullscreen = true;
         } else if (a == "--mute") {
@@ -1888,6 +1896,77 @@ int main(int argc, char **argv) {
     // (the Sound page's Sound filter, port/sound_filter.h: on what is played only, as it is handed to SDL)
     port::SoundFilter soundFilter;
     const size_t soundFilterAt = FeatureIndex("sound_filter");
+    // The custom soundtrack (port/soundtrack.h): a stream of its own, at its files' rate, opened when it first plays
+    port::SoundtrackPlayer soundtrack;
+    const size_t soundtrackAt = FeatureIndex("custom_soundtrack");
+    bool soundtrackOn = false;
+    int soundtrackValue = -1;
+    SDL_AudioStream *music = nullptr;
+    SDL_AudioSpec musicSpec{SDL_AUDIO_F32, 2, 0};
+    bool musicSilent = false;
+    std::vector<float> musicMade;
+    auto soundtrackDir = [&]() -> std::string {
+        if (!soundtrackFolder.empty()) {
+            return soundtrackFolder;
+        }
+        if (settingsPath.empty()) {
+            return "";
+        }
+        return port::PathText(port::TextPath(settingsPath).parent_path() / "soundtrack");
+    };
+    auto soundtrackFollow = [&](bool force = false) {
+        const bool configured = ThisGame().soundtrack.driver != Soundtrack::Driver::None && board->soundtrack.Configured();
+        const int value = configured && soundtrackAt < features.size() ? features[soundtrackAt] : 0;
+        const bool on = value > 0;
+        if (!force && value == soundtrackValue) {
+            return;
+        }
+        soundtrackValue = value;
+        soundtrackOn = on;
+        if (!on) {
+            board->soundtrack.Replace({});
+            board->soundtrack.state.song = -1;
+            if (music) {
+                SDL_ClearAudioStream(music);
+            }
+            return;
+        }
+        const std::string folder = soundtrackDir();
+        if (folder.empty()) {
+            return;
+        }
+        std::error_code error;
+        const std::filesystem::path dir = port::TextPath(folder);
+        if (soundtrackFolder.empty()) {
+            std::filesystem::create_directories(dir, error);
+        }
+        if (std::filesystem::is_directory(dir, error)) {
+            const std::string list = "The songs of " + (config.count("name") ? config["name"] : gameId) +
+                                     " a custom soundtrack can play: name the file as the first column (or\n"
+                                     "the number, the second), with .ogg, .flac, .mp3 or .wav; or name it in soundtrack.ini.\n"
+                                     "(With no file named for a song, the folder's files play as a playlist instead.)\n\n" +
+                                     port::SongList(board->soundtrack);
+            std::vector<uint8_t> have;
+            if (!ReadWholeFile(port::PathText(dir / "songs.txt"), have) || std::string(have.begin(), have.end()) != list) {
+                if (FILE *f = fopen(port::PathText(dir / "songs.txt").c_str(), "wb")) {
+                    fwrite(list.data(), 1, list.size(), f);
+                    fclose(f);
+                }
+            }
+        }
+        const int found = soundtrack.Open(folder, board->soundtrack, value == 2);
+        if (getenv("NEOGECOMP_SOUNDTRACK_LOG")) {
+            fprintf(stderr, "soundtrack: %d %s from %s\n", found, soundtrack.IsPlaylist() ? "files as a playlist" : "songs", folder.c_str());
+        }
+    };
+    auto clearAudio = [&]() {
+        if (audio) {
+            SDL_ClearAudioStream(audio);
+        }
+        if (music) {
+            SDL_ClearAudioStream(music);
+        }
+    };
     auto openAudio = [&]() {
         if (mute || (stopAfter && !realTime)) {
             return;
@@ -2526,8 +2605,8 @@ int main(int argc, char **argv) {
         mc.muted = [&]() { return muted; };
         mc.setMuted = [&](bool m) {
             muted = m;
-            if (audio && m) {
-                SDL_ClearAudioStream(audio); // (silent at once, not after what is queued)
+            if (m) {
+                clearAudio(); // (silent at once, not after what is queued)
             }
         };
         mc.confirmName = recomp::sdl::kConfirmName;
@@ -2658,6 +2737,8 @@ int main(int argc, char **argv) {
         controls.board = board.get();
         board->onInputRead = [](void *context) { static_cast<Controls *>(context)->Read(); };
         board->onInputReadContext = &controls;
+        board->soundtrack.FindMusic(board->m1, ThisGame().soundtrack);
+        soundtrackFollow(true);
     };
     attach();
 
@@ -3049,6 +3130,9 @@ int main(int argc, char **argv) {
         }
         if (!hw.Sound().empty()) {
             recorder.Sound(hw.Sound().data(), hw.Sound().size() / Hw::kSoundChannels, static_cast<int>(hw.SampleRate()));
+        }
+        if (!musicMade.empty() && soundtrack.Rate() > 0) {
+            recorder.Music(musicMade.data(), musicMade.size() / 2, soundtrack.Rate());
         }
         if (board->frame < videoFrame) {
             videoFrame = board->frame > 0 ? board->frame - 1 : 0; // (taken back, by rewind or a state: on from there)
@@ -3978,7 +4062,9 @@ int main(int argc, char **argv) {
                     ((players[0] & port::kCoinBit) ? coin1 : 0u) | ((players[1] & port::kCoinBit) ? coin2 : 0u);
     };
     auto matchHash = [&]() {
+        board->hashSound = false;
         const uint64_t h = board->StateHash();
+        board->hashSound = true;
         return static_cast<uint32_t>(h ^ (h >> 32));
     };
     auto matchFighting = [&]() { return ThisGame().playing && ThisGame().playing(*board); };
@@ -4013,9 +4099,7 @@ int main(int argc, char **argv) {
         hw.ToolsLost();
         aheadForget();
         hw.Sound().clear();
-        if (audio) {
-            SDL_ClearAudioStream(audio);
-        }
+        clearAudio();
     };
     // The viewer's readouts: each kind is the Replay viewer page's switches of the readouts the game has (replay_hit_boxes ...),
     // set and kept in settings.ini as the page's own rows are
@@ -4438,7 +4522,9 @@ int main(int argc, char **argv) {
     netGame.back = [&](int which) { hw.NetBack(which); };
     netGame.drop = [&](int which) { hw.NetDrop(which); };
     netGame.hash = [&]() {
+        board->hashSound = false;
         const uint64_t h = board->StateHash();
+        board->hashSound = true;
         return static_cast<uint32_t>(h ^ (h >> 32));
     };
     // (online sets, port/first_to.h: a game is won when one player's side leaves play and the other's plays on, as the
@@ -5898,8 +5984,8 @@ int main(int argc, char **argv) {
             unseenControls = {{static_cast<uint32_t>(unseenBits) & 0xFFFFu, 0,
                                 (unseenBits & kUnseenStart ? kSysStart1 : 0u) | (unseenBits & kUnseenStart2 ? kSysStart2 : 0u) |
                                     (unseenBits & kUnseenCoin ? kSysCoin1 : 0u)}};
-            if (unseenFrames++ == 0 && audio) {
-                SDL_ClearAudioStream(audio);
+            if (unseenFrames++ == 0) {
+                clearAudio();
             }
             note = "ON THE WAY THERE...";
             noteFrames = 2;
@@ -5953,16 +6039,12 @@ int main(int argc, char **argv) {
             attempt.clear();
             replayAt = 0;
             replaying = !replay.empty();
-            if (audio) {
-                SDL_ClearAudioStream(audio);
-            }
+            clearAudio();
         }
         if (toolsPressed & port::kPointBackBit) {
             if (point.IsSet()) {
                 timed("point back", [&] { hw.PointBack(); });
-                if (audio) {
-                    SDL_ClearAudioStream(audio);
-                }
+                clearAudio();
                 if (!replaying && !attempt.empty()) {
                     replay.swap(attempt);
                 }
@@ -5985,9 +6067,7 @@ int main(int argc, char **argv) {
             snprintf(words, sizeof words, "REWIND  -%.1f s", rewoundMoments * kMomentFrames / 60.0);
             note = words;
             noteFrames = 2;
-            if (audio) {
-                SDL_ClearAudioStream(audio);
-            }
+            clearAudio();
             hw.Sound().clear();
         } else {
             rewindHeld = rewoundMoments = 0;
@@ -6174,9 +6254,7 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "replay: back to frame %llu (%s), on to %llu\n", static_cast<unsigned long long>(board->frame),
                         board->frame == replayRun.start ? "its start" : "rewind's moments", static_cast<unsigned long long>(to));
                 replayRun.skipTo = board->frame < to ? to : 0;
-                if (audio) {
-                    SDL_ClearAudioStream(audio);
-                }
+                clearAudio();
                 say("-10 S");
             }
         }
@@ -6668,13 +6746,15 @@ int main(int argc, char **argv) {
         // kAudioMost waiting (the game catching up after the host held it up) the frame's sound is left out. Slowed or
         // faster (the Speed row) it is played slower or faster by as much, as cps2recomp does; stopped, a frame on plays
         // its own frame's.
+        soundtrackFollow();
+        musicMade.clear();
         const recomp::layout::Speed rate = recomp::layout::SpeedOf(speed);
+        const double kAudioWaiting = std::max(0.028, 0.012 + 2.0 * audioFrames / 48000), kAudioMost = std::max(0.11, kAudioWaiting + 0.08);
+        const double pace = paused ? 1.0 : static_cast<double>(rate.frames) / rate.ticks;
         if (audio && !muted && !fast && !unseen && !booting) {
             // (a device taking bigger blocks, Android's, needs more waiting: a block must find what it takes)
             // (cps2recomp's: 10 ms came within a fraction of a millisecond of running dry each second, a crackle,
             // as frames on a 120 Hz screen come 8 ms early or late)
-            const double kAudioWaiting = std::max(0.028, 0.012 + 2.0 * audioFrames / 48000), kAudioMost = std::max(0.11, kAudioWaiting + 0.08);
-            const double pace = paused ? 1.0 : static_cast<double>(rate.frames) / rate.ticks;
             const double waiting = SDL_GetAudioStreamQueued(audio) / (2.0 * Hw::kSoundChannels * audioRate) / pace;
             audioSeen.empty += audioSteady > 60 && waiting <= 0;
             if (waiting > kAudioMost) {
@@ -6692,6 +6772,39 @@ int main(int argc, char **argv) {
             audioSteady = paused ? 0 : audioSteady + 1;
         } else {
             audioSteady = 0;
+        }
+        if (soundtrackOn && soundtrack.Any()) {
+            const bool heard = !fast && !unseen && !booting && !paused && !menu.IsOpen();
+            soundtrack.Make(board->soundtrack.state, heard, musicMade);
+            if (!musicMade.empty() && !mute && (!stopAfter || realTime)) {
+                const int mrate = soundtrack.Rate();
+                if (!music) {
+                    musicSpec.freq = mrate;
+                    music = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &musicSpec, nullptr, nullptr);
+                    if (music) {
+                        SDL_ResumeAudioStreamDevice(music);
+                    } else {
+                        fprintf(stderr, "Audio (soundtrack): %s\n", SDL_GetError());
+                    }
+                } else if (mrate != musicSpec.freq) {
+                    musicSpec.freq = mrate;
+                    SDL_SetAudioStreamFormat(music, &musicSpec, nullptr);
+                }
+            }
+            if (music && !musicMade.empty()) {
+                if (musicSilent != (muted || audioLog)) {
+                    musicSilent = muted || audioLog;
+                    SDL_SetAudioStreamGain(music, musicSilent ? 0.0f : 1.0f);
+                }
+                double waiting = SDL_GetAudioStreamQueued(music) / (8.0 * musicSpec.freq) / pace;
+                if (waiting > kAudioMost) {
+                    SDL_ClearAudioStream(music);
+                    waiting = 0;
+                }
+                const double ratio = (1.0 + std::clamp((waiting - kAudioWaiting) * 0.5, -0.02, 0.02)) * pace;
+                SDL_SetAudioStreamFrequencyRatio(music, static_cast<float>(ratio));
+                SDL_PutAudioStreamData(music, musicMade.data(), static_cast<int>(musicMade.size() * sizeof(float)));
+            }
         }
         if (!soundLog.empty()) {
             static FILE *soundFile = fopen(soundLog.c_str(), "wb");
@@ -7030,6 +7143,9 @@ int main(int argc, char **argv) {
             printf("run-ahead: %llu times run again early, in the wait (%llu of them past the frame's time)\n",
                    static_cast<unsigned long long>(aheadEarly), static_cast<unsigned long long>(aheadEarlyLate));
         }
+    }
+    if (music) {
+        SDL_DestroyAudioStream(music);
     }
     const int result = !exportVideoFile.empty() && !exportDone ? 1 : hw.Report();
     if (getenv("NEOGECOMP_REPORT_INPUT")) {

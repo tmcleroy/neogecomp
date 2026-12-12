@@ -239,10 +239,10 @@ void NeoSound::Write(uint16_t address, uint8_t value) {
 void NeoSound::UpdateNmi() {
     // (the NMI is the AND of a command waiting and the driver's gate; the Z80 takes its rising edge)
     const bool up = m_l.pending && m_l.nmiEnabled;
-    if (up && !m_l.pad[0]) {
+    if (up && !m_l.nmiUp) {
         z80.Nmi();
     }
-    m_l.pad[0] = up;
+    m_l.nmiUp = up;
 }
 
 uint8_t NeoSound::In(uint16_t port) {
@@ -298,7 +298,7 @@ void NeoSound::Out(uint16_t port, uint8_t value) {
         m_l.nmiEnabled = (at & 0x10) ? 0 : 1; // (out 08: on, out 18: off)
         UpdateNmi();
         break;
-    case 0x0C:
+    case 0x0C: {
         // (the reply latch, NEO-C1's: a 68000 read whose bus cycle begins 7 cycles or more after `ioAt` sees the byte.
         // On the MiSTer core (its whole-board simulation) every Z80 I/O cycle starts 3.5 cycles after the port's
         // (cycles + ioAt), the latch takes the byte as /SDZ80W rises 6 cycles later, and fx68k latches a read's data 3
@@ -307,18 +307,29 @@ void NeoSound::Out(uint16_t port, uint8_t value) {
         // ioAt: the core goes round once more, and its whole fight run follows from that)
         m_l.oldAnswer = m_l.answer;
         m_answerAt = (z80.cycles + z80.ioAt) * kCpuCyclesPerCycle + 7;
-        m_l.answer = value;
+        uint8_t reply = value;
+        if (m_l.sentCommand != m_l.origCommand) {
+            if (reply == m_l.sentCommand) {
+                reply = m_l.origCommand;
+            } else if (reply == static_cast<uint8_t>(m_l.sentCommand | 0x80)) {
+                reply = static_cast<uint8_t>(m_l.origCommand | 0x80);
+            }
+        }
+        m_l.answer = reply;
         if (static FILE *log = getenv("NEOGECOMP_CMD_LOG") ? fopen((std::string(getenv("NEOGECOMP_CMD_LOG")) + ".answer").c_str(), "w") : nullptr; log) {
             fprintf(log, "%02X\n", value);
         }
         break;
+    }
     default: break;
     }
     z80.SetInterruptLine(m->t.irq);
 }
 
-void NeoSound::Command(uint8_t value) {
+void NeoSound::Command(uint8_t value, int origValue) {
     m_l.command = value;
+    m_l.sentCommand = value;
+    m_l.origCommand = origValue < 0 ? value : static_cast<uint8_t>(origValue);
     m_l.pending = 1;
     if (static FILE *log = getenv("NEOGECOMP_CMD_LOG") ? fopen(getenv("NEOGECOMP_CMD_LOG"), "w") : nullptr; log) {
         fprintf(log, "%llu %02X\n", (unsigned long long)(z80.cycles / 67584), value);

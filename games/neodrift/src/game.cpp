@@ -6,7 +6,11 @@
 namespace neogecomp {
 
 const Game &ThisGame() {
-    static const Game game = arcade::PlainGame();
+    static const Game game = [] {
+        Game g = arcade::PlainGame();
+        g.soundtrack = {Soundtrack::Driver::SnkTable, 0x4AB7, 0x00, 0, 0, 0x20, 0x0A};
+        return g;
+    }();
     return game;
 }
 

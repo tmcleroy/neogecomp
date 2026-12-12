@@ -235,7 +235,11 @@ namespace {
 } // namespace
 
 const Game &ThisGame() {
-    static const Game game = shmup::MakeGame(Facts());
+    static const Game game = [] {
+        Game g = shmup::MakeGame(Facts());
+        g.soundtrack = {Soundtrack::Driver::Range, 0, 0, 0x20, 0x40, 0x0C, 0};
+        return g;
+    }();
     return game;
 }
 

@@ -74,6 +74,7 @@ void NeoGeo::Reset() {
         cpu.cycles = (release + kResetCycles) * static_cast<uint64_t>(speed);
         LspcRestart(release);
         sound.Reset(release, true); // (the Z80 starts as the reset is let go)
+        soundtrack.Reset();
         m_activeCpuSpeed = speed;
     }
     cpu.Reset(true);
@@ -108,6 +109,7 @@ void NeoGeo::SoftReset() {
     video.s.useBoardFix = aes ? 0 : 1;
     sound.UseBoardRom(!aes);
     sound.Reset(now);
+    soundtrack.Reset();
     cpu.Reset(false);
     cpu.cycles = std::max(cpu.cycles, m_cpuLineStart + kResetCycles * static_cast<uint64_t>(m_activeCpuSpeed));
     LspcRestart(l.lineStart - l.frameStart);
@@ -308,7 +310,8 @@ void NeoGeo::Write8(uint32_t address, uint8_t value) {
     case 0x32:
         if (!(a & 1)) {
             sound.RunTo(BoardTime(cpu.WriteTime()));
-            sound.Command(value);
+            const uint8_t sent = sound.BoardRom() ? value : soundtrack.Request(value, frame);
+            sound.Command(sent, value);
         }
         return;
     case 0x38:
@@ -511,6 +514,7 @@ void NeoGeo::RunFrame() {
     l.blankPending = 1;
     frame++;
     pictures++;
+    soundtrack.Frame();
 }
 
 // ---- state ----
@@ -554,7 +558,9 @@ uint64_t NeoGeo::StateHash() const {
     mix(backup.data(), backup.size());
     const uint8_t modeAes = aes ? 1 : 0;
     mix(&modeAes, sizeof modeAes);
-    sound.Hash(mix);
+    if (hashSound) {
+        sound.Hash(mix);
+    }
     return h;
 }
 
@@ -565,6 +571,7 @@ void NeoGeo::Serialize(Archive &ar) {
     ar.Vec(backup);
     video.Serialize(ar);
     sound.Serialize(ar);
+    soundtrack.Serialize(ar);
     ar.Pod(rtc.s);
     ar.Pod(l);
     ar.Pod(m_cpuFrameStart);

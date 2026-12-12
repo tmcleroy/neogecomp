@@ -50,8 +50,10 @@ public:
     void Reset(uint64_t cpuCycles, bool powerOn = false);
     // Up to this 68000 time
     void RunTo(uint64_t cpuCycles);
-    // The 68000's command (the Z80 brought up to the 68000's time first: the board does that)
-    void Command(uint8_t value);
+    // The 68000's command (the Z80 brought up to the 68000's time first: the board does that).
+    // When a custom soundtrack replaces `origValue` with `value`, Out(0x0C) translates the Z80's reply back so the
+    // 68000 sees the exact handshake it expected.
+    void Command(uint8_t value, int origValue = -1);
     // The answer as a 68000 read at `cpuCycles` sees it: the Z80's write lands as its I/O cycle ends
     uint8_t Answer(uint64_t cpuCycles) const {
         return cpuCycles >= m_answerAt ? m_l.answer : m_l.oldAnswer;
@@ -99,7 +101,10 @@ private:
         uint8_t board = 1;      // the board's SM1 in place of M1
         uint8_t bank[4] = {0x1E, 0x0E, 0x06, 0x02}; // (F000, E000, C000, 8000: linear at reset)
         uint8_t oldAnswer = 0;  // (until m_answerAt)
-        uint8_t pad[6] = {};
+        uint8_t nmiUp = 0;
+        uint8_t sentCommand = 0;
+        uint8_t origCommand = 0;
+        uint8_t pad[3] = {};
     } m_l;
     uint64_t m_answerAt = 0;
     void UpdateNmi();

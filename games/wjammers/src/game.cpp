@@ -278,7 +278,11 @@ namespace {
 } // namespace
 
 const Game &ThisGame() {
-    static const Game game = sports::MakeGame(Facts());
+    static const Game game = [] {
+        Game g = sports::MakeGame(Facts());
+        g.soundtrack = {Soundtrack::Driver::DataEast, 0x7100, 0, 0, 0, 0x15, 0};
+        return g;
+    }();
     return game;
 }
 

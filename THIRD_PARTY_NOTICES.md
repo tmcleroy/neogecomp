@@ -121,6 +121,18 @@ includes MIT; the stock pass (libretro), ossc (DariusG), integer-scaling-scanlin
 (`crtframe.png`, not drawn unless its Use Frame Image parameter is turned on) with no notice, and crt-geom-mini's
 linearize pass none either.
 
+## Custom soundtrack audio decoders (public domain / MIT-0)
+
+The custom soundtrack (`port/decoders.cpp`, `port/soundtrack.cpp`, adapted from cps2recomp's) reads Ogg Vorbis, FLAC,
+MP3 and WAV files through four single-file decoders in `third_party/`, unchanged:
+
+| File | Project | Licence |
+| --- | --- | --- |
+| `third_party/stb_vorbis.c` | [stb](https://github.com/nothings/stb) `stb_vorbis` 1.22 (commit 2c980bb), by Sean Barrett | Public domain, or MIT |
+| `third_party/dr_flac.h` | [dr_libs](https://github.com/mackron/dr_libs) `dr_flac` 0.13.4 (commit dfe8377), by David Reid | Public domain, or MIT No Attribution |
+| `third_party/dr_mp3.h` | dr_libs `dr_mp3` 0.7.4 (the same commit), by David Reid, after minimp3 by lieff | Public domain, or MIT No Attribution |
+| `third_party/dr_wav.h` | dr_libs `dr_wav` 0.14.6 (the same commit), by David Reid | Public domain, or MIT No Attribution |
+
 ## Video recording: minih264 and minimp4 (CC0 1.0), FAAC (LGPL-2.1-or-later)
 
 The video recording (`port/video_record.cpp`: the Capture tab's Record video and Save replay, and the launcher's Export)

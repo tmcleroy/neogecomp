@@ -5,6 +5,7 @@
 #pragma once
 
 #include "../machine/board.h"
+#include "../machine/soundtrack.h"
 #include "../recomp-common/menu.h"
 #include "../recomp-common/settings.h"
 #include "own_shader.h"
@@ -78,6 +79,16 @@ struct OverlayText {
 struct OverlayMark {
     float x0, y0, x1, y1;
     uint32_t fill, edge;
+};
+
+// A piece of the game's music, for a custom soundtrack (port/soundtrack.h): the player's file for it is named
+// `<name>.ogg` (or `.flac`, `.mp3`, `.wav`), or `<number>.ogg`; `title` is what songs.txt shows; `once` is a piece
+// the board plays once (a fanfare, a game over).
+struct Song {
+    uint16_t number;
+    const char *name;
+    const char *title;
+    bool once = false;
 };
 
 struct Game {
@@ -157,6 +168,10 @@ struct Game {
     // (the picture Side art's Follow the stage shows, "Stage N" N-1, where it is not `stage`'s: a game whose stages are
     // played in an order the player chooses has its pictures by place; none: `stage`)
     int (*stagePicture)(const Board &board) = nullptr;
+    // For a custom soundtrack (machine/soundtrack.h, port/soundtrack.h): how the game's sound driver identifies
+    // music commands, and optional friendly names for the songs (empty: songs are listed by hex command number).
+    Soundtrack::Config soundtrack;
+    std::vector<Song> songs;
 };
 // The game's own (games/<id>/src)
 const Game &ThisGame();

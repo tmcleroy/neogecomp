@@ -28,6 +28,7 @@ inline constexpr recomp::i18n::Entry kSpanish[] = {
     {"The game's own show on a loop, with no coin in: the logos, the title, the demonstrations of play and the rankings.", "La demostración del propio juego en bucle, sin moneda: los logos, el título, las demostraciones de juego y la clasificación."},
     {"Frame advance", "Avance por cuadros"},
     {"Stops the game, for studying it a frame at a time: then O, Tab or a gamepad's right trigger goes on by one frame (held: frame after frame), and the frame's number is at the bottom of the picture. P, or this row again, starts it again. The game runs exactly the frames it would; the Speed row above slows it instead.", "Detiene el juego, para estudiarlo cuadro a cuadro: luego O, Tab o el gatillo derecho de un mando avanza un cuadro (mantenido: cuadro tras cuadro), y el número del cuadro aparece abajo en la imagen. P, o esta fila otra vez, lo reanuda. El juego calcula exactamente los mismos cuadros; la fila Velocidad de arriba lo ralentiza en su lugar."},
+    {"Custom soundtrack", "Banda sonora personalizada"},
     {"Sound filter", "Filtro de sonido"},
     {"Soft", "Suave"},
     {"Overlay opacity", "Opacidad de las superposiciones"},
