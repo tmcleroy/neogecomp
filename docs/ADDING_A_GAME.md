@@ -408,6 +408,8 @@ records and replays; Coin takes over the computer's side in a replay. Look at th
 - `docs/screenshots/titles.png`: the README's picture of every game's title screen. Add yours (step 9a).
 - `CHANGELOG.md`: one line under the unreleased version: the game, with the training mode.
 - `THIRD_PARTY_NOTICES.md`: where the cartridge's algorithms came from, if new.
+- `ohos/entry/src/main/ets/pages/GameCatalog.ets`: add the game's `id`, `name` and `rom_set` so the HarmonyOS
+  launcher lists it; the native side builds every `games/*/game.cfg` automatically.
 - Nothing else names the games: the launcher, collection, release scripts and CI find every `games/*/game.cfg`.
 
 ## 9a. The README's title screens picture

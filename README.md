@@ -29,6 +29,9 @@ C++ and runs on a Neo Geo board written for this project, not an emulator.
 More of the advanced features of its sister project, [CPS-2 Recomp](https://github.com/tmcleroy/cps2recomp), will come
 to these games: stage select, alternative modes, the colour editor and more.
 
+**HarmonyOS (sideload, experimental):** one HAP with all 156 games and a launcher; Metal Slug is built in and the
+player's own sets are chosen in the system file picker. See [`ohos/README.md`](ohos/README.md).
+
 **[Get started →](#getting-started)**
 
 **No game files are included.** You need your own MAME ROM sets of the games and the `neogeo` BIOS set

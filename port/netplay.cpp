@@ -861,6 +861,13 @@ namespace {
         // recomp-common's run_program, GameActivity.curl)
         std::string text;
         const int exitCode = launcher::run_program(launcher::curl_program(), std::vector<std::string>(args.begin() + 1, args.end()), &text);
+#elif defined(__OHOS__)
+        // (HarmonyOS: no curl program to start: online play is off in this build; a later one can use @ohos.net.http
+        // through a small NAPI bridge)
+        (void)args;
+        std::string text;
+        int exitCode = -1;
+        return {0, ""};
 #elif defined(_WIN32)
         // (Windows: curl, a console program, started with no console window; its output through a pipe)
         std::string command;

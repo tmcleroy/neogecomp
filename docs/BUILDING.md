@@ -60,6 +60,12 @@ A release is built on the machine of someone with every game's set, never by CI 
 Each script's first lines say what it needs. `NO_GAME_CODE=1` builds any of them without translated code;
 `HEADLESS=1` builds each game's `neogecomp-headless` too, for the hash checks below (never in an archive).
 
+## HarmonyOS
+
+The sideload app in `ohos/` builds SDL and this repository as one HarmonyOS app; see [`ohos/README.md`](../ohos/README.md).
+It sets `-DNEOGECOMP_GAME_ONLY=ON -DNEOGECOMP_MULTI_GAME=ON`: one HAP holds every game's facts and picks one at run
+time. A normal desktop or Android build leaves both off and builds only `GAME`, as before.
+
 ## Checking a build on another system
 
 The same input on another system must give the same frames. Run a game's `neogecomp-headless` with made-up play and

@@ -9,6 +9,11 @@
   its own set, by FBNeo's name, beside the set of its game.
 - **Widescreen in Samurai Shodown V and V Special** reaches the picture's sides in every fight: in some, the scenery stopped
   where the board's picture does.
+- **HarmonyOS sideload**: one HAP with all 156 games' facts and a launcher. Metal Slug is built in; for another game
+  the launcher picks the player's own MAME ROM set with the system file picker, copies it into the app's folder (no
+  storage permission) and starts it. The picture is one GLES3 quad over SDL's XComponent surface. Tested on a
+  HarmonyOS 7 phone: `mslug` and `mslug2` at 59.2fps; audio not listened to; the other games need a set and a run. See
+  [`ohos/README.md`](ohos/README.md)
 - **Scene export** takes the picture apart properly: each plane of the scenery and the sprites between them are layers of
   their own, where all the sprites were one. A fight's scene has its parts too: the stage, each fighter, the panel. It is
   the wide picture's in widescreen.

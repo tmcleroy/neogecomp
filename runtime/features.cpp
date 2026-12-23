@@ -134,7 +134,7 @@ namespace {
              "input display, the speed, FPS and input lag readouts, the hit boxes and online play's names and notes. Soft is the default, Faint shows "
              "more of the picture, High contrast the most solid. The game's own graphics and the menu are as they are.",
              0, {"Soft", "Faint", "High contrast"}},
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
             // (port/touch.h)
             {"touch_controls", "Controls", "Touch controls",
              "A stick and the game's buttons on the screen, with Coin, Start and the menu. A thumb between two buttons side by side "

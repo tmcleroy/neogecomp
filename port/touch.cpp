@@ -108,7 +108,7 @@ uint32_t Way(float dx, float dy) {
 } // namespace
 
 TouchControls::TouchControls(const std::string &buttons) {
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
     m_shown = !SDL_HasGamepad(); // (a phone's own controls, unless a gamepad is there from the start)
     m_touched = SDL_GetTicks();
 #endif

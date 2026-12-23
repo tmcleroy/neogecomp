@@ -21,3 +21,20 @@ tools/__pycache__/
 
 # netplay_watch_test writes these where it runs
 netplay_watch_*.log
+
+ohos/roms/
+ohos/entry/src/main/resources/rawfile/roms/
+ohos/**/.hvigor/
+ohos/**/build/
+ohos/**/oh_modules/
+ohos/local.properties
+ohos/.cache/
+ohos/.idea/
+ohos/**/.cxx/
+ohos/**/.preview/
+*.hap
+*.p12
+*.cer
+*.p7b
+!ohos/AppScope/resources/base/media/*.png
+!ohos/entry/src/main/resources/base/media/*.png

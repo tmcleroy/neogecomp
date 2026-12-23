@@ -73,6 +73,10 @@
 #ifdef __ANDROID__
 #include "android.h"
 #endif
+#ifdef __OHOS__
+#include "ohos.h"
+#include "ohos_gl.h"
+#endif
 #include "hw_neogeo.h"
 
 #include <SDL3/SDL.h>
@@ -196,7 +200,7 @@ std::vector<recomp::FeatureInfo> ArcadeFeatures() {
                     std::vector<std::string>(std::begin(kCrtOutputNames), std::end(kCrtOutputNames))});
     list.push_back({"crt_display", "Arcade monitor", "CRT screen", kCrtScreenDescription, kFeatureLauncherOnly,
                     std::vector<std::string>(std::begin(kCrtScreenNames), std::end(kCrtScreenNames))});
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__OHOS__)
     // (the Display page's Full screen as: recomp-common/borderless.h; set on the launcher (kInLauncher), not on a phone)
     static const std::string borderless = BorderlessDescription("F11 and Alt+Enter", true);
     list.push_back({kBorderlessFeature, "Display", kBorderlessName, borderless.c_str(), 0,
@@ -648,7 +652,7 @@ static int AudioFrames() {
     if (const char *forced = getenv("NEOGECOMP_AUDIO_FRAMES"); forced && atoi(forced) > 0) {
         return atoi(forced);
     }
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
     const char *burstText = getenv("RECOMP_AUDIO_BURST");
     const char *rateText = getenv("RECOMP_AUDIO_RATE");
     const int burst = burstText ? atoi(burstText) : 0;
@@ -682,10 +686,15 @@ std::vector<recomp::FeatureInfo> OnlineFeatures() {
              0, {}}};
 }
 
-int main(int argc, char **argv) {
+static int GameMain(int argc, char **argv) {
+#if defined(__OHOS__)
+    port::StartOnHarmonyOS(); // (the launcher's game before any GameConfigValue: AddProgramFeatures below asks)
+#endif
     AddProgramFeatures(OnlineFeatures());
 #ifdef __ANDROID__
     port::StartOnAndroid();
+#elif defined(__OHOS__)
+    port::KeepLogOnCrash(); // (the output written as it goes, so a crash keeps logs/game.log: port/crash_log.h)
 #else
     port::KeepLogOnCrash(); // (the output written as it goes, so a crash keeps logs/game.log: port/crash_log.h)
     AddProgramFeatures(ArcadeFeatures()); // (not on a phone: it has no arcade monitor)
@@ -1231,7 +1240,7 @@ int main(int argc, char **argv) {
     // the screen (recomp-common/borderless.h). Never with the arcade monitor's modes, which always take the screen over
     recomp::sdl::BorderlessWindow borderless;
     auto isFullScreen = [&](SDL_Window *w) { return borderless.IsFullScreen(w); };
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
     auto goFullScreen = [&](SDL_Window *, bool) {}; // (a phone: its one screen, full)
     auto borderlessChosen = [&]() { return false; };
 #else
@@ -1469,7 +1478,7 @@ int main(int argc, char **argv) {
     // (the sound device asked for small buffers, as cps2recomp asks: little waits there; docs/LAG.md's Sound)
     const int audioFrames = AudioFrames();
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, std::to_string(audioFrames).c_str());
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(__OHOS__)
     // (started by Steam, as on a Steam Deck in Game Mode: the Deck's own controller through Steam Input's pad, not SDL's
     // HIDAPI driver for it, which every 200 updates feeds the controller's watchdog with feature reports that wait on
     // the device: a frame of about 8 ms in every 50 or 100, issue #18. Steam Input has the controls, Guide and the
@@ -1481,7 +1490,12 @@ int main(int argc, char **argv) {
         printf("input: SDL_JOYSTICK_HIDAPI_STEAMDECK=%s%s\n", deck, getenv(SDL_HINT_JOYSTICK_HIDAPI_STEAMDECK) ? " (set by hand)" : " (started by Steam)");
     }
 #endif
+#if defined(__OHOS__)
+    // (HarmonyOS's SDL has no joystick backend yet: the touch controls are port/touch.cpp's)
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
+#else
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)) {
+#endif
         fprintf(stderr, "SDL: %s\n", SDL_GetError());
         return 1;
     }
@@ -1503,6 +1517,11 @@ int main(int argc, char **argv) {
     const std::string title = config.count("title") ? config["title"] : "neogecomp";
     // The window; an OpenGL window for a shader (port/shading.h: nothing else draws to it), where it was and as large
     auto makeWindow = [&](bool opengl, int x, int y, int w, int h, bool full) {
+#if defined(__OHOS__)
+        // (SDL_GPU/Vulkan is not usable on the HarmonyOS backends tested: the app dies on the phone when the window is
+        // made for it. The GLES presenter needs a window made with SDL_WINDOW_OPENGL.)
+        opengl = true;
+#endif
         const SDL_PropertiesID properties = SDL_CreateProperties();
         SDL_SetStringProperty(properties, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title.c_str());
         SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_X_NUMBER, x);
@@ -1516,12 +1535,20 @@ int main(int argc, char **argv) {
         full = full || choices.mode != recomp::sdl::ArcadeMode::Off;
         const bool covered = full && borderlessChosen();
         const bool fullNow = full && choices.mode == recomp::sdl::ArcadeMode::Off && !covered;
-        SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
-                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (fullNow ? SDL_WINDOW_FULLSCREEN : 0) |
-                                  (opengl ? SDL_WINDOW_OPENGL : 0) | (getenv("NEOGECOMP_HIDDEN_WINDOW") || hiddenWindow ? SDL_WINDOW_HIDDEN : 0));
+#if defined(__OHOS__)
+        // (a phone: its one screen; the OpenHarmony backend's XComponent surface takes no desktop resizable/high-DPI
+        // window flags)
+        const SDL_WindowFlags windowFlags = (fullNow ? SDL_WINDOW_FULLSCREEN : 0) | (opengl ? SDL_WINDOW_OPENGL : 0) |
+                                            (getenv("NEOGECOMP_HIDDEN_WINDOW") || hiddenWindow ? SDL_WINDOW_HIDDEN : 0);
+#else
+        const SDL_WindowFlags windowFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                                            (fullNow ? SDL_WINDOW_FULLSCREEN : 0) | (opengl ? SDL_WINDOW_OPENGL : 0) |
+                                            (getenv("NEOGECOMP_HIDDEN_WINDOW") || hiddenWindow ? SDL_WINDOW_HIDDEN : 0);
+#endif
+        SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, windowFlags);
         SDL_Window *made = SDL_CreateWindowWithProperties(properties);
         SDL_DestroyProperties(properties);
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__OHOS__)
         SetWindowIcon(made); // (assets/icon: the task bar's, the dock's, a Linux desktop's)
         if (made) {
             arcade.SetFullscreen(made, choices, full && !covered);
@@ -1669,12 +1696,12 @@ int main(int argc, char **argv) {
         startW = windowSizeW;
         startH = windowSizeH;
     }
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
     fullscreen = true; // (a phone: its one screen, all of it, the system's bars hidden)
 #endif
     // (on the CRT screen: the one found by its desktop, or another than the main one chosen)
     int startX = SDL_WINDOWPOS_UNDEFINED, startY = SDL_WINDOWPOS_UNDEFINED;
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__OHOS__)
     if (const int screen = arcadeChoices().screen; screen != 0) { // (Auto, kAutoScreen, is -1)
         startX = startY = static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(recomp::sdl::ChosenDisplay(screen)));
     }
@@ -1715,6 +1742,9 @@ int main(int argc, char **argv) {
     } quitSdl{hw};
     const bool useGpu = hw.Init(preset.empty() ? window : nullptr, softwareOnly, checkVideo);
     SDL_Renderer *renderer = nullptr;
+#if defined(__OHOS__)
+    port::OhosGl ohosGl;
+#endif
     SDL_Texture *texture = nullptr;
     int textureW = 0, textureH = 0, lastBackdropW = 0, lastBackdropH = 0, lastBackdropStrength = 0;
     std::unique_ptr<port::Shading> shading;
@@ -1798,14 +1828,28 @@ int main(int argc, char **argv) {
         if (useGpu) {
             return hw.SetWindow(window);
         }
+#if defined(__OHOS__)
+        // (SDL's OpenHarmony GLES2 renderer's textured draws are not shown; SDL's GL context on the XComponent is, so
+        // the picture is one textured quad through GLES: port/ohos_gl.cpp)
+        std::string glError;
+        if (!ohosGl.Open(window, glError)) {
+            fprintf(stderr, "ohos GL: %s\n", glError.c_str());
+            return false;
+        }
+        return true;
+#else
         renderer = SDL_CreateRenderer(window, nullptr);
         if (renderer) {
             SDL_SetRenderVSync(renderer, 0); // (a frame is shown when it is done, not held for the display)
             rendererVsync = false;
         }
         return renderer != nullptr;
+#endif
     };
     auto closePresenter = [&]() {
+#if defined(__OHOS__)
+        ohosGl.Close();
+#endif
         shading.reset();
         shaderValues.clear();
         shaderRowsStale = true;
@@ -1979,6 +2023,11 @@ int main(int argc, char **argv) {
                 SDL_UpdateTexture(touchTexture, nullptr, pixels, tw * 4);
             }
         }
+#if defined(__OHOS__)
+        else if (ohosGl.IsOpen()) {
+            ohosGl.SetWindowLayer(pixels, tw, th);
+        }
+#endif
     };
     auto touchLayer = [&]() {
         touch.Allow(touchAt >= features.size() || features[touchAt] != 1);
@@ -2053,6 +2102,12 @@ int main(int argc, char **argv) {
     auto show = [&](const std::vector<uint32_t> &pixels, int w, int h) {
         touchLayer();
         const SDL_FRect to = place();
+#if defined(__OHOS__)
+        if (ohosGl.IsOpen()) {
+            ohosGl.Show(pixels.data(), w, h, to);
+            return;
+        }
+#endif
         if (shading) {
             shading->Wait();
             shading->keepLast = !windowShotNow.empty();
@@ -2630,7 +2685,7 @@ int main(int argc, char **argv) {
                                              "each one as it lights up, so the buttons are set by where they are, whatever they are "
                                              "called or labelled. Then try them; Start keeps them. Kept as the launcher's Controllers "
                                              "page keeps them."};
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
     const bool hasPictures = false; // (no running this program again on a phone)
 #else
     const bool hasPictures = !sideArtPlan.moments.empty();
@@ -2655,7 +2710,7 @@ int main(int argc, char **argv) {
         menuConfig.commands.push_back(replayPlayRow);
         menuConfig.commands.push_back(replayPowerOnRow);
         menuConfig.commands.push_back(replayKeepRow);
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__OHOS__)
         menuConfig.commands.push_back(replayFolderRow); // (a phone has no file manager to show it in)
 #endif
         // (the matches kept, each a page of its own under Saved matches, named for it: Play, Restart, Stop (the one being
@@ -2702,13 +2757,13 @@ int main(int argc, char **argv) {
         videoCommand = static_cast<int>(menuConfig.commands.size());
         menuConfig.commands.push_back(videoRow);
         menuConfig.commands.push_back(videoReplayRow);
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__OHOS__)
         menuConfig.commands.push_back(videoFolderRow); // (a phone has no file manager to show it in)
 #endif
         sceneCommand = static_cast<int>(menuConfig.commands.size());
         menuConfig.commands.push_back(sceneRow);
         menuConfig.commands.push_back(clipRow);
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__OHOS__)
         menuConfig.commands.push_back(folderRow); // (a phone has no file manager to show it in)
 #endif
         if (hasPictures) {
@@ -2716,7 +2771,7 @@ int main(int argc, char **argv) {
             menuConfig.commands.push_back(exportRow);
             menuConfig.commands.push_back(picturesFolderRow);
         }
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__OHOS__)
         crtCommand = static_cast<int>(menuConfig.commands.size());
         menuConfig.commands.push_back(crtRow);
         menuConfig.commands.push_back(sideArtFolderRow); // (a phone has no file manager to show it in, nor side art)
@@ -2903,13 +2958,13 @@ int main(int argc, char **argv) {
         mc.pages.push_back({kGadgetsPage, recomp::layout::kDisplay,
                             "Framed panels in the space a wide window leaves at the picture's sides: the game's speed "
                             "(slowdown) graph, this machine's FPS and frame time graphs, and the controls held."});
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__OHOS__)
         // (the Side art page under Display: what fills the space beside the picture, port/side_art.h)
         mc.pages.push_back({kSideArtPage, recomp::layout::kDisplay,
                             "What fills the space beside the picture in a wide window: the game's cover, or a blur of the game.", false});
 #endif
         // (no Board page: the board's settings are the launcher's, a card on the game's page)
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__OHOS__)
         mc.pages.push_back({"Arcade monitor", "Display", "A CRT at the game's own resolution: set on the launcher."});
 #endif
         // (the Replays tab: Keep my matches, the Replay viewer page and the saved matches, each a page of its own, as
@@ -6183,7 +6238,7 @@ int main(int argc, char **argv) {
             shaderProblem.clear();
         }
         followShape();
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__OHOS__)
         // (the Arcade monitor page's screen or resolution, or the Display page's Full screen as, changed: the menu can put
         // the first back to off; the window to that screen, full screen in that mode: ArcadeScreen::Follow's work, with the
         // borderless window too)
@@ -7148,7 +7203,7 @@ int main(int argc, char **argv) {
             saveFlash(false);
             saveScores();
         }
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
         // (a phone's speed, in game.log every ten seconds: the frames the port ran a second, and the longest frame)
         {
             static uint64_t speedFrom = SDL_GetTicksNS(), speedFrames = 0, longest = 0, before = SDL_GetTicksNS();
@@ -8022,6 +8077,18 @@ int main(int argc, char **argv) {
     }
     return result;
 }
+
+#if defined(__OHOS__)
+int main(int argc, char **argv) {
+    // (SDL_main.h renames this to SDL_main; SDL calls exit() when it returns, which HarmonyOS's appspawn logs as a
+    // crash. The game's own end, clean or an error, leaves the process the way a program does instead.)
+    std::_Exit(GameMain(argc, argv));
+}
+#else
+int main(int argc, char **argv) {
+    return GameMain(argc, argv);
+}
+#endif
 
 // The features as the launcher has them (--list-features here, RecompListFeatures on Android: port/android.cpp), what it
 // shows marked, all else being the in-game menu's alone: what has to be set before the game starts (recomp-common

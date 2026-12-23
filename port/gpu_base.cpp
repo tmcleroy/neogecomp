@@ -120,7 +120,7 @@ bool GpuBase::Open(SDL_Window *window) {
         fprintf(stderr, "gpu: %s\n", SDL_GetError());
         return false;
     }
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
     m_awayWindow = nullptr;
     SDL_AddEventWatch(AppEvent, this);
 #endif
@@ -274,7 +274,7 @@ bool SDLCALL GpuBase::AppEvent(void *self, SDL_Event *event) {
 }
 
 void GpuBase::Close() {
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(__OHOS__)
     SDL_RemoveEventWatch(AppEvent, this);
     m_awayWindow = nullptr;
 #endif

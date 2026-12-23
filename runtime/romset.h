@@ -17,7 +17,7 @@ class NeoGeo;
 using GameConfig = std::map<std::string, std::string>;
 bool ReadGameConfig(const std::string &path, GameConfig &config, std::string &error);
 void ParseGameConfig(const std::string &text, GameConfig &config);
-// The game.cfg the program was built for (the build puts it in)
+// The game.cfg the program was built for (the build puts it in), or the one the launcher chose
 const char *BuiltInGameConfig();
 std::string GameConfigValue(const char *key);
 // Every game's id and game.cfg (the collection's launcher)
@@ -26,6 +26,9 @@ struct GameEntry {
     const char *config;
 };
 const std::vector<GameEntry> &AllGames();
+// The game the launcher chose (none: the one the program was built for)
+bool SetSelectedGame(const std::string &id);
+const std::string &SelectedGameId();
 
 std::string GameConfigValueIn(const char *text, const char *key);
 const char *BuiltInGameConfigText();
