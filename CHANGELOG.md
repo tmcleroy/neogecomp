@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The in-game menu in your own colours**: a cog beside Resume opens eight themes and every colour of the menu, each set on
+  a colour wheel or typed as red, green and blue or hex. **Export theme** writes them to a JSON file, which works in any of
+  these ports; to import one, put it in the `menu_themes` folder or drop it on the open menu. All the games share the choice.
 - **Twin stick in Shock Troopers and Shock Troopers: 2nd Squad**: a gamepad's right stick shoots the way it is pushed while the
   left one moves. Off unless chosen, on the Controls page. Works online, each player choosing for themselves.
 - **Stages from other games** in every fighting game: each can be fought on the stages of any other, with their music, from your
