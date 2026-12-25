@@ -21,8 +21,9 @@ public:
     bool IsOpen() const { return m_program != 0; }
     // The picture, w x h pixels (0xAABBGGRR), in `to` of the window (its pixels)
     void Show(const uint32_t *pixels, int w, int h, const SDL_FRect &to);
-    // The touch controls (0xAABBGGRR, alpha) laid over the picture, the window's size
-    void SetWindowLayer(const uint32_t *pixels, int w, int h);
+    // The touch controls (0xAABBGGRR, alpha) laid over the picture, the window's size. `dirty` is the part that
+    // changed, in the picture's pixels; its default is the whole picture.
+    void SetWindowLayer(const uint32_t *pixels, int w, int h, int dirtyX = 0, int dirtyY = 0, int dirtyW = -1, int dirtyH = -1);
     void Close();
 
 private:
@@ -34,6 +35,8 @@ private:
     unsigned m_texture = 0;
     unsigned m_layerTexture = 0;
     bool m_layerValid = false;
+    int m_layerW = 0;
+    int m_layerH = 0;
     int m_textureW = 0;
     int m_textureH = 0;
     int m_uniformTexture = -1;

@@ -180,11 +180,13 @@ void OhosGl::Show(const uint32_t *pixels, int w, int h, const SDL_FRect &to) {
     SDL_GL_SwapWindow(m_window);
 }
 
-void OhosGl::SetWindowLayer(const uint32_t *pixels, int w, int h) {
+void OhosGl::SetWindowLayer(const uint32_t *pixels, int w, int h, int dirtyX, int dirtyY, int dirtyW, int dirtyH) {
     if (!m_context || !pixels || w <= 0 || h <= 0) {
         m_layerValid = false;
+        m_layerW = m_layerH = 0;
         return;
     }
+    const bool newTexture = !m_layerTexture || w != m_layerW || h != m_layerH;
     if (!m_layerTexture) {
         glGenTextures(1, &m_layerTexture);
         glBindTexture(GL_TEXTURE_2D, m_layerTexture);
@@ -194,7 +196,23 @@ void OhosGl::SetWindowLayer(const uint32_t *pixels, int w, int h) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
     glBindTexture(GL_TEXTURE_2D, m_layerTexture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    if (newTexture) {
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        m_layerW = w;
+        m_layerH = h;
+    } else if (dirtyW != 0 && dirtyH != 0) {
+        // (the texture stays allocated: only the pixels that changed go up)
+        const int x = dirtyW < 0 ? 0 : std::clamp(dirtyX, 0, w);
+        const int y = dirtyH < 0 ? 0 : std::clamp(dirtyY, 0, h);
+        const int rw = dirtyW < 0 ? w - x : std::clamp(dirtyW, 0, w - x);
+        const int rh = dirtyH < 0 ? h - y : std::clamp(dirtyH, 0, h - y);
+        if (rw > 0 && rh > 0) {
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, w);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, rw, rh, GL_RGBA, GL_UNSIGNED_BYTE,
+                            pixels + static_cast<size_t>(y) * w + x);
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+        }
+    }
     m_layerValid = true;
 }
 
@@ -208,6 +226,7 @@ void OhosGl::Close() {
         m_layerTexture = 0;
     }
     m_layerValid = false;
+    m_layerW = m_layerH = 0;
     if (m_vbo) {
         glDeleteBuffers(1, &m_vbo);
         m_vbo = 0;

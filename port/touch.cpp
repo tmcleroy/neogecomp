@@ -42,11 +42,32 @@ uint32_t Over(uint32_t top, uint32_t under) {
 struct Picture {
     std::vector<uint32_t> &pixels;
     int width, height;
+    bool hasDirty = false;
+    int dirtyX0 = 0, dirtyY0 = 0, dirtyX1 = 0, dirtyY1 = 0;
+
+    void Mark(int x0, int y0, int x1, int y1) {
+        if (x1 <= x0 || y1 <= y0) {
+            return;
+        }
+        if (!hasDirty) {
+            dirtyX0 = x0;
+            dirtyY0 = y0;
+            dirtyX1 = x1;
+            dirtyY1 = y1;
+            hasDirty = true;
+            return;
+        }
+        dirtyX0 = std::min(dirtyX0, x0);
+        dirtyY0 = std::min(dirtyY0, y0);
+        dirtyX1 = std::max(dirtyX1, x1);
+        dirtyY1 = std::max(dirtyY1, y1);
+    }
 
     // A disc, its edge smoothed; `ring`: only that much of it inside the edge (0: filled)
     void Disc(float cx, float cy, float radius, float ring, int r, int g, int b, float alpha) {
         const int x0 = std::max(0, static_cast<int>(cx - radius - 1)), x1 = std::min(width, static_cast<int>(cx + radius + 2));
         const int y0 = std::max(0, static_cast<int>(cy - radius - 1)), y1 = std::min(height, static_cast<int>(cy + radius + 2));
+        Mark(x0, y0, x1, y1);
         for (int y = y0; y < y1; y++) {
             for (int x = x0; x < x1; x++) {
                 const float d = std::hypot(x + 0.5f - cx, y + 0.5f - cy);
@@ -67,6 +88,8 @@ struct Picture {
         const float w = TextWidth(text.c_str(), dot) - dot, h = 7 * dot;
         float x = cx - w / 2;
         const float y = cy - h / 2;
+        Mark(static_cast<int>(std::floor(x)), static_cast<int>(std::floor(y)), static_cast<int>(std::ceil(x + w)),
+             static_cast<int>(std::ceil(y + h)));
         const uint32_t colour = Premultiplied(255, 255, 255, alpha);
         for (unsigned char ch : text) {
             const uint8_t *glyph = kFont[(ch < 32 || ch > 126 ? '?' : ch) - 32];
@@ -512,7 +535,7 @@ bool TouchControls::TakeMenuPress() {
     return pressed;
 }
 
-bool TouchControls::TakePicture(std::vector<uint32_t> &pixels, int &width, int &height) {
+bool TouchControls::TakePicture(std::vector<uint32_t> &pixels, int &width, int &height, DirtyRect &dirty) {
     if (Shown() && !m_idle && m_fingers.empty() && SDL_GetTicks() - m_touched > kIdleMs) {
         m_idle = true;
         Changed();
@@ -523,8 +546,13 @@ bool TouchControls::TakePicture(std::vector<uint32_t> &pixels, int &width, int &
     m_changed = false;
     if (!Shown() || m_idle || m_width <= 0 || m_height <= 0) {
         pixels.clear();
+        dirty = {};
+        m_lastDirty = {};
+        m_fullPicture = true;
         return true;
     }
+    const DirtyRect previous = m_lastDirty;
+    const bool wasFull = m_fullPicture;
     Draw();
     // (the overlays take colours as they are, not premultiplied)
     pixels.resize(m_pixels.size());
@@ -537,6 +565,17 @@ bool TouchControls::TakePicture(std::vector<uint32_t> &pixels, int &width, int &
         const auto un = [a](uint32_t c) { return std::min<uint32_t>(255, (c * 255 + a / 2) / a); };
         pixels[i] = un(p & 0xFF) | un((p >> 8) & 0xFF) << 8 | un((p >> 16) & 0xFF) << 16 | a << 24;
     }
+    dirty = m_dirty;
+    if (wasFull || m_fullPicture) {
+        dirty = {0, 0, m_pictureWidth, m_pictureHeight};
+    } else if (previous.width > 0 && previous.height > 0) {
+        const int x0 = std::min(previous.x, dirty.x), y0 = std::min(previous.y, dirty.y);
+        const int x1 = std::max(previous.x + previous.width, dirty.x + dirty.width);
+        const int y1 = std::max(previous.y + previous.height, dirty.y + dirty.height);
+        dirty = {x0, y0, x1 - x0, y1 - y0};
+    }
+    m_lastDirty = m_dirty;
+    m_fullPicture = false;
     width = m_pictureWidth;
     height = m_pictureHeight;
     return true;
@@ -545,8 +584,13 @@ bool TouchControls::TakePicture(std::vector<uint32_t> &pixels, int &width, int &
 void TouchControls::Draw() {
     // At half the window's size (stretched to it)
     const float by = 0.5f;
+    const int oldWidth = m_pictureWidth, oldHeight = m_pictureHeight;
     m_pictureWidth = std::max(1, m_width / 2);
     m_pictureHeight = std::max(1, m_height / 2);
+    if (m_pictureWidth != oldWidth || m_pictureHeight != oldHeight) {
+        m_fullPicture = true;
+        m_lastDirty = {};
+    }
     m_pixels.assign(static_cast<size_t>(m_pictureWidth) * m_pictureHeight, 0);
     Picture p{m_pixels, m_pictureWidth, m_pictureHeight};
     const float dot = std::max(1.0f, std::round(std::min(m_width, m_height) * by / 260.0f));
@@ -584,6 +628,7 @@ void TouchControls::Draw() {
         const float size = std::max(1.0f, std::floor(c.radius * by * 1.6f / (std::max<size_t>(c.label.size(), 3) * recomp::text::kCharWidth)));
         p.Text(c.x * by, c.y * by, std::min(size, dot * 1.5f), c.label, 0.85f);
     }
+    m_dirty = p.hasDirty ? DirtyRect{p.dirtyX0, p.dirtyY0, p.dirtyX1 - p.dirtyX0, p.dirtyY1 - p.dirtyY0} : DirtyRect{};
 }
 
 } // namespace port

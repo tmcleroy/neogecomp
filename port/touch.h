@@ -30,6 +30,10 @@
 
 namespace port {
 
+struct DirtyRect {
+    int x = 0, y = 0, width = 0, height = 0;
+};
+
 class TouchControls {
 public:
     // `buttons`: the game's names for its buttons ("Shot|Bomb|...")
@@ -70,6 +74,7 @@ public:
     // Their picture to be given again (TakePicture), to a presenter made anew
     void Stale() {
         m_changed = true;
+        m_fullPicture = true;
     }
     // Upright: the picture is to go at the top of the window (the controls under it)
     bool WantsPictureAtTop(int width, int height) const {
@@ -86,8 +91,9 @@ public:
     bool TakeMenuPress();
     // Their picture, when it changed since this was last asked (and for nothing shown, an empty one): half the
     // window's size, stretched over the whole window; red in the low byte, alpha (how much shows) in the high, not
-    // premultiplied (as the overlays are: gpu_base.h, shading.h)
-    bool TakePicture(std::vector<uint32_t> &pixels, int &width, int &height);
+    // premultiplied (as the overlays are: gpu_base.h, shading.h). `dirty`: the part of the picture that changed (a
+    // whole one after Stale or a size change).
+    bool TakePicture(std::vector<uint32_t> &pixels, int &width, int &height, DirtyRect &dirty);
 
 private:
     struct Control {
@@ -145,6 +151,9 @@ private:
     int m_stickHeld = 0; // the frames the stick has been held the same way
     std::vector<uint32_t> m_pixels;
     int m_pictureWidth = 0, m_pictureHeight = 0;
+    DirtyRect m_dirty;
+    DirtyRect m_lastDirty;
+    bool m_fullPicture = true;
 };
 
 } // namespace port

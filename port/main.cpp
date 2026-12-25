@@ -1715,6 +1715,7 @@ static int GameMain(int argc, char **argv) {
     port::TouchControls touch(config.count("buttons") ? config["buttons"] : "");
     std::vector<uint32_t> touchPicture;
     int touchW = 0, touchH = 0;
+    port::DirtyRect touchDirty;
     SDL_Texture *touchTexture = nullptr; // (with SDL's renderer: the window layer, the touch controls' or the side art's)
     // The gadgets (port/gadgets.h): in the window layer's place while the touch controls show nothing.
     // layerStale: the gadgets'/side art's picture to be handed on at the next present; layerIsSideArt: what the layer shows now
@@ -2007,7 +2008,7 @@ static int GameMain(int argc, char **argv) {
     }
     // The touch controls laid out for the window and the picture's place in it, and their picture handed to whichever
     // draws the window, when it changed
-    auto setWindowLayer = [&](const uint32_t *pixels, int tw, int th, bool sharp) {
+    auto setWindowLayer = [&](const uint32_t *pixels, int tw, int th, bool sharp, const port::DirtyRect *dirty = nullptr) {
         if (shading) {
             shading->SetWindowLayer(pixels, tw, th, sharp);
         } else if (useGpu) {
@@ -2025,7 +2026,8 @@ static int GameMain(int argc, char **argv) {
         }
 #if defined(__OHOS__)
         else if (ohosGl.IsOpen()) {
-            ohosGl.SetWindowLayer(pixels, tw, th);
+            ohosGl.SetWindowLayer(pixels, tw, th, dirty ? dirty->x : 0, dirty ? dirty->y : 0,
+                                  dirty ? dirty->width : -1, dirty ? dirty->height : -1);
         }
 #endif
     };
@@ -2036,7 +2038,7 @@ static int GameMain(int argc, char **argv) {
         SDL_GetWindowSizeInPixels(window, &ow, &oh);
         touch.Layout(ow, oh, place());
         int tw = 0, th = 0;
-        const bool touchChanged = touch.TakePicture(touchPicture, tw, th);
+        const bool touchChanged = touch.TakePicture(touchPicture, tw, th, touchDirty);
         if (touchChanged) {
             touchW = tw;
             touchH = th;
@@ -2044,7 +2046,7 @@ static int GameMain(int argc, char **argv) {
         // (the touch controls showing: theirs; the side art's otherwise, or none)
         if (!touchPicture.empty()) {
             if (touchChanged || layerIsSideArt) {
-                setWindowLayer(touchPicture.data(), touchW, touchH, false);
+                setWindowLayer(touchPicture.data(), touchW, touchH, false, touchChanged ? &touchDirty : nullptr);
                 layerIsSideArt = false;
                 layerStale = true;
             }
