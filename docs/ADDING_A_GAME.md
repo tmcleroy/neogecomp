@@ -44,7 +44,7 @@ a thing (no throw boxes, no power gauge), say so in a comment and in the README'
 | Training mode: a session (Start training, Start in: Training), the clock held, life and power refilled, Start over | `games/<id>/src/game.cpp` facts |
 | Player 1's controls choosing for player 2 at every select step (team, order, mode, style, groove) | `chosen`, `laterBegun`, `laterChosen` |
 | Hit boxes as the game's own collision test reads them, on the fighters at every zoom | `boxes`, `boxKinds`, `start` hook, `zoom` |
-| Frame data, frame meter, combo readout, input history, the Dummy page | `act` (the rest is the toolkit's) |
+| Frame data, frame meter, combo readout, input history, the Dummy page (Record and Replay proved by `make check-dummy`, step 8) | `act` (the rest is the toolkit's) |
 | Match replays: one file a match, cut where the game ends the match; Coin takes over the computer's side | `round`, `roundIsMatch`, `match`, `givenToPerson` |
 | Model viewer: one character alone, any animation a frame at a time, saved as pictures | `model`: a `model::Description` (`runtime/model.h`; `games/garou/src/model_facts.cpp`), `tools/check_model_viewer.sh` |
 
@@ -385,7 +385,8 @@ lines say its options; long ones can go to the fleet worker):
 | `tools/check_online.sh ../neogeo-roms <id>`, `tools/check_watch.sh ../neogeo-roms <id>` | online and spectating stay in step |
 | `tools/check_zoom.sh ../neogeo-roms <id>` | (zooming games) boxes on the fighters at every zoom |
 | `tools/check_split_sets.sh`, `tools/check_covers.sh` | the set loads every way it comes; the cover is there |
-| `tools/gate.sh ../neogeo-roms <id>` | the first four together |
+| `make check-dummy GAME=<id>` | **every fighting game, always:** the training dummy records and replays: the same presses, jumps, moves and places, three passes over, from the other side, after a loaded state |
+| `tools/gate.sh ../neogeo-roms <id>` | the first four and the dummy's together |
 | `make check` | audit, recomp-common copy, smoke start |
 
 Some scripts have per-game lines to extend:
@@ -395,10 +396,15 @@ Some scripts have per-game lines to extend:
 - `tools/check_zoom.sh` and `tools/check_zoom_boxes.py`: a zooming game's run and its measure.
 - `tools/release/memcheck*.sh` lists one game of each cartridge kind: add yours if its kind is new.
 
+A fighting game is not finished until `make check-dummy GAME=<id>` says ok (about two minutes; it builds the program it
+needs, and opens no window). A failure names the part and the frames: the logs are in `work/check-dummy/<id>/`. Fix the
+game's facts or the toolkit, never the check's demands. `make check-dummy` alone runs every fighting game: do that after a
+change to `runtime/fight.cpp`. `tools/check_dummy.sh` checks what the main program adds around it (run-ahead, the input lag
+readout, the menu's chord) in one game.
+
 Then the training mode by hand (or by `--press` scripts with screenshots): Start in: Training reaches the select
 screen; player 1 chooses for both at every step; the clock holds; life and power refill; Start over; hit boxes sit on
-the fighters (attacks, projectiles, guard and push boxes); frame data and the meter for a known move; the dummy
-records and replays; Coin takes over the computer's side in a replay. Look at the pictures before saying it works.
+the fighters (attacks, projectiles, guard and push boxes); frame data and the meter for a known move; Coin takes over the computer's side in a replay. Look at the pictures before saying it works.
 
 ## 9. The repository's other files
 

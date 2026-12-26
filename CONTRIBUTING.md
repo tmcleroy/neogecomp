@@ -66,7 +66,9 @@ someone with their ROM sets can run:
 - `tools/check_one_frame_less.sh ROMS`: One frame less shows the board's next picture, pixel for pixel;
 - `tools/check_online.sh ROMS`: two copies in an online match stay the same;
 - `tools/lag.sh ROMS`: the frames from a press to the picture;
-- `tools/gate.sh ROMS [GAME...]`: the translation, picture and training tools checks for every game built.
+- `make check-dummy [GAME=<id>]`: what a fighting game's training dummy records comes back the same, frame by frame (after a
+  change to `runtime/fight.cpp` or a fighting game's facts; no window, no translated code needed);
+- `tools/gate.sh ROMS [GAME...]`: the translation, picture, training tools and dummy checks for every game built.
 
 Set `GAME=<id>` for the scripts that take one game. A toolkit change is checked with every game, a game's change
 with that game. Say in the pull request which were run.

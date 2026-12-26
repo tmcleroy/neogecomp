@@ -41,6 +41,7 @@ jobs:
       - run: tools/romdat.py --check # (dat/neogecomp.dat, for ROM managers, is as the games list their sets)
       - run: tools/sync-common.sh --check
       - run: python3 recomp-common/launcher/catalog/check_manifest.py --require . # (every game's catalog entry, games/<id>/game.toml)
+      - run: tools/check_dummy.py --self-test # (what judges the dummy's replays, on made-up frames)
 
   build-unix:
     # (the compiler's cache in the workspace, as on Windows: make's own is ~/.cache/neogecomp, a developer's)
