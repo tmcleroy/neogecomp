@@ -158,10 +158,10 @@ namespace {
     fight::Facts GameFacts() {
         fight::Facts f;
         f.model = &Model();
-        // The characters' colours: all on the board all the time, four for each fighter from 10 on (the first two of them used, by side), then what
-        // they throw
+        // The characters' colours: all on the board all the time, four for each fighter from 10 on and from 70 on (the first two of them used,
+        // by side), and what they throw
         static const colours::Description colours = colours::Standing<rbff1::kColourParts,
-            [](uint8_t palette, [[maybe_unused]] int set) { return static_cast<uint8_t>(palette + (palette < 0x50 ? set : 0)); },
+            [](uint8_t palette, [[maybe_unused]] int set) { return static_cast<uint8_t>(palette + (palette < 0x44 || (palette >= 0x70 && palette < 0x7C) ? set : 0)); },
             [](uint8_t palette) { return 0x0C0000 + 32u * palette; }>({"Player 1", "Player 2"});
         f.colours = &colours;
         static const guest::Stages stages = [] {

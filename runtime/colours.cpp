@@ -326,12 +326,20 @@ namespace {
         }
         for (Drawn &d : g_drawn) {
             // (a tile or two may be a mark in the same palette)
-            if (const Seen &s = seen[g_d.boardPalette(d.known.character, d.known.set, 0)]; s.tiles > 2) {
+            const uint8_t body = g_d.boardPalette(d.known.character, d.known.set, 0);
+            uint16_t game[kInRow], out[kInRow];
+            // (and in its colours: a game may put one of several characters in the same place)
+            if (const Seen &s = seen[body]; s.tiles > 2 && g_d.palette(b, d.known.character, d.known.set, 0, game) &&
+                                            NeoVideo::Repaint(game, game, &b.video.s.palette[b.video.s.paletteBank][body * kInRow], out)) {
                 d.when = b.frame + 1;
                 d.across = s.across / s.tiles;
             }
         }
-        std::stable_sort(g_drawn.begin(), g_drawn.end(), [](const Drawn &x, const Drawn &y) { return x.when != y.when ? x.when > y.when : x.when && x.across < y.across; });
+        // (two whose colours are one and the same: the one the player has made some for)
+        const auto made = [&](const Known &k) { return Read(b, k.character).sets.contains(k.set); };
+        std::stable_sort(g_drawn.begin(), g_drawn.end(), [&](const Drawn &x, const Drawn &y) {
+            return x.when != y.when ? x.when > y.when : x.across != y.across ? x.across < y.across : made(x.known) && !made(y.known);
+        });
     }
     void ReadyByDrawn(const Board &b, NeoVideo::Recolour &r) {
         LookForBodies(b);

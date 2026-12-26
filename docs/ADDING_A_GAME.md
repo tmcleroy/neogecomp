@@ -454,8 +454,18 @@ or a shade of it (KOF's engine tints them by the stage): a palette the game puts
 program has none of the board's palettes as they are, the loader makes them from something else (`games/matrim/src/model_facts.cpp`:
 5 bits a channel, through a table).
 
+Which set a side has is said in one of three ways:
+
+- `loaded`: the game's RAM has the character and the set (Garou).
+- No `loaded`: the set is told by the palettes on the board, with `who` (the side's character, from RAM) for sets that two
+  characters have alike (`runtime/samsho_model.h`). A team loaded at once has `places` and `placeSize` (KOF 2003).
+- `boardPalette`: a game with every character's palettes on the board all the time, each at its own place. Which are drawn says who
+  is there and in which set (`colours::Standing`, `games/karnovr`). Look at a match of two alike for what the second one has.
+
 The parts come from `colours::PartsOf` (`runtime/colour_parts.h`), given how many tiles of each palette an animation's frame has, which
 the picture's own data says: each palette is then shown by the animation that has the most of it.
+If nothing in the toolkit reads the game's pictures, run the model viewer once for every character with `NEOGECOMP_REPORT_MODEL=1`,
+which says each animation's palettes, and have `tools/colour_parts.py` make `games/<id>/src/colour_parts.h` of it.
 
 `tools/check_colours.sh ROMS HEADLESS CHARACTERS` must say ok for every character and both sides: it puts each in a match with each
 button and compares the set the facts say with the board. A menu may need more presses of A before the characters (`FIRST=1`), and a

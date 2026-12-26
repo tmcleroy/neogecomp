@@ -25,6 +25,7 @@
 //   10B649           the round's clock (120 to 0)
 //   10C043           the rounds before this one
 //   10CE02, 10CE04, 10CE06   the camera's place, in pixels: across, up, into the picture
+#include "colour_parts.h"
 #include "../../../runtime/fight.h"
 #include "../../../runtime/adk_wide.h"
 #include "../../../runtime/guest.h"
@@ -336,6 +337,11 @@ namespace {
     fight::Facts Facts() {
         fight::Facts f;
         f.model = &Model();
+        // The characters' colours: all on the board all the time, the same on both sides
+        static const colours::Description colours = colours::Standing<aodk::kColourParts,
+            [](uint8_t palette, [[maybe_unused]] int set) { return palette; },
+            [](uint8_t palette) { return (palette < 0x80 ? 0x001000 : 0x003000) + 32u * palette; }>({"Game's"});
+        f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t;
             // (the stage's palettes are from 80 on; the fighters', what is theirs and their shadows' from 10, the panel's 0A)

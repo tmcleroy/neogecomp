@@ -265,9 +265,18 @@ namespace {
         fight::Facts f;
         f.model = &Model();
         // The characters' colours: all on the board all the time, the same on both sides
-        static const colours::Description colours = colours::Standing<fatfury1::kColourParts,
+        static const colours::Description colours = [] {
+            colours::Description c = colours::Standing<fatfury1::kColourParts,
             [](uint8_t palette, [[maybe_unused]] int set) { return palette; },
             [](uint8_t palette) { return 0x03276C + 32u * palette; }>({"Game's"});
+            // (the places of the computer's fighters are shared: Raiden's, Billy's and Geese's are put there from 600 further on)
+            c.palette = [](const Board &b, int character, int, int row, uint16_t out[]) {
+                const auto &of = fatfury1::kColourParts[static_cast<size_t>(character)];
+                const bool further = character == 8 || character == 9 || character == 10 || character == 14;
+                return row < static_cast<int>(of.size()) && colours::InProgram(b, 0x03276C + (further ? 0x600u : 0u) + 32u * of[static_cast<size_t>(row)].row, out);
+            };
+            return c;
+        }();
         f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t;
