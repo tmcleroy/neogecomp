@@ -253,6 +253,8 @@ launcher::Description describe_game(const char *config) {
     // port/ngcd_soundtrack.h, port/ps2_soundtrack.h; game.cfg's cd_soundtrack and ps2_soundtrack name the discs. The game
     // sees which one it was given)
     const std::string cd = get("cd_soundtrack"), ps2 = get("ps2_soundtrack");
+    // (what a player should know of that disc's sound before choosing it, if anything)
+    const std::string note = get("ps2_soundtrack_note").empty() ? "" : " " + get("ps2_soundtrack_note");
     if (!cd.empty() || !ps2.empty()) {
         launcher::FolderChoice &folder = d.folders.back();
         folder.make_argument = "--soundtrack-from-disc";
@@ -267,15 +269,15 @@ launcher::Description describe_game(const char *config) {
             folder.make_folder = "PlayStation 2 soundtrack";
             folder.make_filter = {"PlayStation 2 disc (iso, chd, zip)", "iso;chd;zip;bin"};
             folder.make_detail = keep("Or make it the PlayStation 2 version's arranged music, from your own disc of it (" + ps2 +
-                                      ": its .iso, .chd or a .zip of it). The disc is only read; after, it isn't needed.");
+                                      ": its .iso, .chd or a .zip of it)." + note + " The disc is only read; after, it isn't needed.");
         } else {
             folder.make_button = "From a disc…";
             folder.make_folder = "Disc soundtrack";
             folder.make_filter = {"Neo Geo CD or PlayStation 2 disc (cue, iso, chd, zip)", "cue;iso;chd;zip;7z;bin"};
             folder.make_detail = keep("Or make it a home version's arranged music, from your own disc of it: the Neo Geo CD's (" + cd +
                                       ": its .cue, .chd or a .zip of them), in better sound, or the PlayStation 2's (" + ps2 +
-                                      ": its .iso, .chd or a .zip of it), its songs whole. The disc is only read; after, it "
-                                      "isn't needed.");
+                                      ": its .iso, .chd or a .zip of it), its songs whole." + note + " The disc is only read; after, it isn't "
+                                      "needed.");
         }
     }
     // (online play: port/netplay.h; the introduction service, its lobby and waiting room are neogecomp's own: online/)
