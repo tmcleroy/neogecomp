@@ -20,6 +20,7 @@ constexpr uint32_t kPlaces[][2] = {
     {0x0B6CA6, 0x0C2C96},
     {0x0B70A6, 0x0C3096},
     {0x0B74A6, 0x0C3496},
+    {0x0D5000, 0x6D1000},
 };
 // places: end
 } // namespace neogecomp

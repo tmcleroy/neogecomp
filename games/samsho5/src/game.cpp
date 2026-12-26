@@ -364,7 +364,7 @@ namespace {
             }
         };
         f.model = &Model();
-        static const colours::Description colours = fight::SamshoColours<Model>(0x0D5000);
+        static const colours::Description colours = fight::SamshoColours<Model>(At(0x0D5000));
         f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages s = fight::SamshoStages<kBlocks, kCameraLeft, kCameraY, kZoomX>();
