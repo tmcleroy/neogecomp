@@ -313,7 +313,7 @@ and the pictures are the same pixels.
 - **Arcade monitors and CRT TVs**: CRT output puts the game full screen on a 15 kHz CRT at the board's own rate.
 - **Low input lag**: run-ahead (Auto, or 1 to 4 frames) takes frames of the board's own lag away. Off by default.
 - **Scene export**: any moment saved as its layers, each a see-through PNG, to open as 3D cut-outs in the diorama
-  viewer.
+  viewer. **View in 3D** shows it so in the game's own window, and **Play in 3D** plays the game that way.
 - **Video recording**: what you play and hear saved as an MP4 (Alt+F12), and **instant replay**, the last 30 seconds
   saved after they happen (Alt+Shift+F12); the launcher's Tools tab exports a kept match as a video too.
 - **Free play**, and straight to the title at start-up.

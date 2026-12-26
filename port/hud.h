@@ -159,6 +159,7 @@ public:
             return false;
         }
         m_drawnOpacity = m_opacity;
+        m_drawings++;
         std::fill(pixels.begin(), pixels.end(), 0u);
         if (m_words.empty()) {
             return true;
@@ -209,12 +210,16 @@ public:
     // What is written this frame without the marks and the note (the scene export's readout layer, port/scene.h: the
     // note is what the port says, as "SCENE SAVED"), drawn again into `out`, this picture's size, see-through where
     // nothing is written. The picture itself is left as it is.
-    void WordsPicture(std::vector<uint32_t> &out) {
+    // (`noted`: the note too, as Play in 3D shows it)
+    void WordsPicture(std::vector<uint32_t> &out, bool noted = false) {
+        const unsigned drawn = m_drawings;
         out.assign(pixels.size(), 0);
         std::vector<MarkBox> marks;
         marks.swap(m_marks);
         std::string note;
-        note.swap(m_note);
+        if (!noted) {
+            note.swap(m_note);
+        }
         const std::string before = m_wordsBefore;
         m_wordsBefore = "\x01"; // (drawn again)
         out.swap(pixels);
@@ -222,8 +227,15 @@ public:
         out.swap(pixels);
         m_wordsBefore = before;
         marks.swap(m_marks);
-        note.swap(m_note);
+        if (!noted) {
+            note.swap(m_note);
+        }
         m_to = pixels.data();
+        m_drawings = drawn;
+    }
+    // How many times what is written has been drawn: another number, other writing
+    unsigned Drawings() const {
+        return m_drawings;
     }
     // Blended into a picture of the same size (the software path)
     void Over(uint32_t *picture) const {
@@ -426,6 +438,7 @@ private:
     std::vector<TextAt> m_texts;
     std::vector<CustomDraw> m_custom;
     std::vector<uint32_t> m_onBlack, m_onWhite; // (a Layer's two drawings)
+    unsigned m_drawings = 0;
     std::string m_words, m_wordsBefore, m_note;
     bool m_large = false;
     OverlayOpacity m_opacity = kOverlayOpacity[0], m_drawnOpacity = kOverlayOpacity[0];

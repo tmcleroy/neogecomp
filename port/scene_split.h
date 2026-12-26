@@ -93,8 +93,16 @@ public:
         scene.parts.clear();
         FindChains(video);
         const int layers = FindLayers();
-        std::vector<SceneLayer> made(static_cast<size_t>(layers) + 2), parts;
-        made[0].name = "backdrop";
+        // (a fight on another game's stage: that stage, as its own game drew it, behind the sprites and in front of them, and
+        // none of this game's own)
+        const Video::Stage &other = video.stage;
+        const bool guest = Guest(video);
+        const size_t front = static_cast<size_t>(layers) + 1, fixAt = front + guest;
+        std::vector<SceneLayer> made(fixAt + 1), parts;
+        made[0].name = guest ? "stage-behind" : "backdrop";
+        if (guest) {
+            made[front].name = "stage-front";
+        }
         int plane = 0, objects = 0;
         for (int n = 0; n < layers; n++) {
             made[static_cast<size_t>(n) + 1].name = m_layerIsPlane[static_cast<size_t>(n)] ? "plane-" + std::to_string(++plane) : "objects-" + std::to_string(++objects);
@@ -111,7 +119,7 @@ public:
         }
         for (std::vector<SceneLayer> *list : {&made, &parts}) {
             for (SceneLayer &layer : *list) {
-                layer.kind = layer.name == "fix" || layer.name.starts_with("plane") ? "scroll" : "objects";
+                layer.kind = layer.name == "fix" || layer.name.starts_with("plane") || layer.name.starts_with("stage") ? "scroll" : "objects";
                 layer.Clear(size);
             }
         }
@@ -120,12 +128,22 @@ public:
         for (int y = 0; y < height; y++) {
             const Shown::Line &line = video.shown.lines[y];
             const size_t row = static_cast<size_t>(y) * width;
+            if (guest) {
+                for (int x = 0; x < width; x++) {
+                    const uint32_t colour = OtherStage(video, line, other.behind, x + (wide ? 0 : Video::kMargin), y);
+                    made[0].Set(row + x, colour);
+                    if (fight) {
+                        parts[static_cast<size_t>(m_partAt[Behind])].Set(row + x, colour);
+                    }
+                }
+            }
             for (uint32_t n = line.first; n < line.first + line.count; n++) {
                 const Shown::Column &c = video.shown.columns[n];
                 const int16_t at = wide ? c.wideX : c.x;
-                if (at == Shown::kNowhere) {
+                if (at == Shown::kNowhere || (guest && other.is(c.sprite, c.palette))) {
                     continue;
                 }
+                const bool over = guest && other.panel && other.panel(c.sprite, c.palette); // (over the other stage's front)
                 const int left = wide ? at - line.viewLeft : OnBoard(at);
                 if (left <= -16 || left >= width) {
                     continue;
@@ -139,12 +157,31 @@ public:
                     if (!pens[i] || x < 0 || x >= width) {
                         continue;
                     }
+                    const bool under = guest && !over && other.front && (OtherStage(video, line, other.front, x + (wide ? 0 : Video::kMargin), y) >> 24);
                     const uint32_t colour = video.ShownColour(line, c.palette, pens[i]);
                     made[static_cast<size_t>(layer)].Set(row + x, colour);
-                    layerOf[row + x] = static_cast<uint8_t>(layer);
+                    layerOf[row + x] = static_cast<uint8_t>(under ? front : static_cast<size_t>(layer));
                     if (fight) {
                         parts[static_cast<size_t>(part)].Set(row + x, colour);
-                        partOf[row + x] = static_cast<uint8_t>(part);
+                        partOf[row + x] = static_cast<uint8_t>(under ? m_partAt[Front] : part);
+                    }
+                }
+            }
+            if (guest && other.front) {
+                for (int x = 0; x < width; x++) {
+                    const uint32_t colour = OtherStage(video, line, other.front, x + (wide ? 0 : Video::kMargin), y);
+                    if (!(colour >> 24)) {
+                        continue;
+                    }
+                    made[front].Set(row + x, colour);
+                    if (layerOf[row + x] == 0) { // (nothing of this game's there)
+                        layerOf[row + x] = static_cast<uint8_t>(front);
+                    }
+                    if (fight) {
+                        parts[static_cast<size_t>(m_partAt[Front])].Set(row + x, colour);
+                        if (partOf[row + x] == 0) {
+                            partOf[row + x] = static_cast<uint8_t>(m_partAt[Front]);
+                        }
                     }
                 }
             }
@@ -162,7 +199,7 @@ public:
                     }
                 }
                 if (fix[from] >> 24) {
-                    layerOf[row + x] = static_cast<uint8_t>(layers + 1);
+                    layerOf[row + x] = static_cast<uint8_t>(fixAt);
                     partOf[row + x] = kParts - 1;
                 }
             }
@@ -252,6 +289,18 @@ private:
         }
         return of[0].x1 > of[0].x0 && of[1].x1 > of[1].x0;
     }
+    // Whether the fight is on another game's stage (runtime/guest.h)
+    static bool Guest(const Video &video) {
+        return video.stage.is && !video.stage.only && video.stage.behind;
+    }
+    // A pixel of that stage (`of`: its picture, or what of it is in front) at the wide picture's column `x`, line `y`, as
+    // NeoVideo::OnStage puts it on show
+    static uint32_t OtherStage(const Video &video, const Shown::Line &line, const uint32_t *of, int x, int y) {
+        const int down = y + video.stage.down;
+        const uint32_t pixel = of[static_cast<size_t>(std::clamp(down < 0 ? -1 - down : down, 0, Video::kHeight - 1)) * Video::kWideWidth +
+                                  static_cast<size_t>(std::clamp(x + video.stage.across, 0, Video::kWideWidth - 1))];
+        return line.shadow ? (pixel & 0xFF000000u) | ((pixel >> 1) & 0x7F7F7Fu) : pixel;
+    }
     // Whose a palette is: 0 or 1, or -1
     int OwnerOf(int palette) const {
         const Owned &o = m_owned[static_cast<size_t>(palette)];
@@ -265,10 +314,14 @@ private:
     void FindChains(const Video &video) {
         m_chains = {};
         m_order.clear();
+        const bool guest = Guest(video);
         for (int y = 0; y < Video::kHeight; y++) {
             const Shown::Line &line = video.shown.lines[y];
             for (uint32_t n = line.first; n < line.first + line.count; n++) {
                 const Shown::Column &c = video.shown.columns[n];
+                if (guest && video.stage.is(c.sprite, c.palette)) {
+                    continue; // (this game's own stage, not on show)
+                }
                 Chain &chain = m_chains[c.head];
                 if (c.x == Shown::kNowhere) { // (scenery the wide picture alone has: with the chain it goes on, if it is on)
                     if (!chain.on) {

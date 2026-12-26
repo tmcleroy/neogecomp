@@ -259,6 +259,34 @@ void TurnScene(Scene &scene, int degrees) {
     }
 }
 
+void CropScene(Scene &scene, int side) {
+    const int w = scene.width, width = w - 2 * side;
+    if (side <= 0 || width <= 0) {
+        return;
+    }
+    auto crop = [&](std::vector<uint32_t> &pixels) {
+        for (int y = 0; y < scene.height && !pixels.empty(); y++) {
+            const auto row = pixels.begin() + static_cast<std::ptrdiff_t>(y) * w;
+            std::copy(row + side, row + side + width, pixels.begin() + static_cast<std::ptrdiff_t>(y) * width);
+        }
+        pixels.resize(pixels.empty() ? 0 : static_cast<size_t>(width) * scene.height);
+    };
+    crop(scene.picture);
+    for (std::vector<SceneLayer> *list : {&scene.layers, &scene.parts}) {
+        for (SceneLayer &layer : *list) {
+            crop(layer.pixels);
+        }
+    }
+    crop(scene.entryMap);
+    for (SceneEntry &e : scene.entries) {
+        e.x -= side;
+    }
+    for (SceneBox &b : scene.boxes) {
+        b.x -= side;
+    }
+    scene.width = width;
+}
+
 SceneExport::~SceneExport() {
     {
         std::lock_guard<std::mutex> lock(m_lock);
