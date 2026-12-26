@@ -268,7 +268,7 @@ namespace {
         static const colours::Description colours = [] {
             colours::Description c = colours::Standing<fatfury1::kColourParts,
             [](uint8_t palette, [[maybe_unused]] int set) { return palette; },
-            [](uint8_t palette) { return 0x03276C + 32u * palette; }>({"Game's"});
+            [](uint8_t palette) { return 0x03276C + 32u * palette; }>({"Colours"});
             // (the places of the computer's fighters are shared: Raiden's, Billy's and Geese's are put there from 600 further on)
             c.palette = [](const Board &b, int character, int, int row, uint16_t out[]) {
                 const auto &of = fatfury1::kColourParts[static_cast<size_t>(character)];

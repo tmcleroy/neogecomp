@@ -154,7 +154,7 @@ namespace {
         // three, and three more for the second of two alike
         static const colours::Description colours = colours::Standing<aof::kColourParts,
             [](uint8_t palette, [[maybe_unused]] int set) { return static_cast<uint8_t>(palette + (set && (palette < 0xA0 ? palette & 15 : (palette - 0xA0) % 6) < 3 ? 3 : 0)); },
-            [](uint8_t palette) { return 0x046000 + 32u * palette; }>({"Game's", "Second"});
+            [](uint8_t palette) { return 0x046000 + 32u * palette; }>({"First", "Second"});
         f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t = fight::AofStages<0x04, 0x109784, 0x109788, 0x1097D0, 48>();

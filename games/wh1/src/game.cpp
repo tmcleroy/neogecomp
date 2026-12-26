@@ -211,7 +211,7 @@ namespace {
         // The characters' colours: all on the board all the time, the same on both sides
         static const colours::Description colours = colours::Standing<wh1::kColourParts,
             [](uint8_t palette, [[maybe_unused]] int set) { return palette; },
-            [](uint8_t palette) { return (palette < 0x80 ? 0x001000 : 0x003000) + 32u * palette; }>({"Game's"});
+            [](uint8_t palette) { return (palette < 0x80 ? 0x001000 : 0x003000) + 32u * palette; }>({"Colours"});
         f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t = fight::AdkStages<0x10821A, -96, 96, 0x00C966, 0x00C9EC, 0x80, true>();

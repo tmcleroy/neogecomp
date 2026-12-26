@@ -340,7 +340,7 @@ namespace {
         // The characters' colours: all on the board all the time, the same on both sides
         static const colours::Description colours = colours::Standing<aodk::kColourParts,
             [](uint8_t palette, [[maybe_unused]] int set) { return palette; },
-            [](uint8_t palette) { return (palette < 0x80 ? 0x001000 : 0x003000) + 32u * palette; }>({"Game's"});
+            [](uint8_t palette) { return (palette < 0x80 ? 0x001000 : 0x003000) + 32u * palette; }>({"Colours"});
         f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t;

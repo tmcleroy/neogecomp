@@ -21,6 +21,7 @@ namespace {
     size_t g_at = 0; // (the feature's place)
     bool g_on = true;
     const Set *g_preview = nullptr;
+    int g_previewOf = -1; // (its character)
     // What the player has, by character and set, once read; `read`: the character's file was looked for
     struct Character {
         bool read = false;
@@ -340,6 +341,10 @@ namespace {
         std::stable_sort(g_drawn.begin(), g_drawn.end(), [&](const Drawn &x, const Drawn &y) {
             return x.when != y.when ? x.when > y.when : x.across != y.across ? x.across < y.across : made(x.known) && !made(y.known);
         });
+        // (the editor's own first: a stage may have empty tiles in another's palette)
+        if (g_preview) {
+            std::stable_partition(g_drawn.begin(), g_drawn.end(), [](const Drawn &d) { return d.known.character == g_previewOf; });
+        }
     }
     void ReadyByDrawn(const Board &b, NeoVideo::Recolour &r) {
         LookForBodies(b);
@@ -480,8 +485,9 @@ void Change(const Board &b, int character, int set, const Set &colours) {
 void Reload() {
     g_own.clear();
 }
-void Preview(const Set *colours) {
+void Preview(const Set *colours, int character) {
     g_preview = colours;
+    g_previewOf = character;
 }
 
 bool Save(const Board &b, int character) {

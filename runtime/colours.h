@@ -83,8 +83,8 @@ std::string Folder();
 
 // What the first side's palettes are, of its set: a place in the board's (palette * 16 + colour) as one in the set, -1: in none
 int EntryOf(int entry);
-// The editor's: what side 1 is shown in, in place of its set (nullptr: its own as in play)
-void Preview(const Set *colours);
+// The editor's: what side 1, this character, is shown in, in place of its set (nullptr: its own as in play)
+void Preview(const Set *colours, int character = -1);
 
 // The saved sets
 std::vector<std::string> Presets(int character);
