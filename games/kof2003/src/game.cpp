@@ -342,6 +342,7 @@ namespace {
             }
         };
         f.model = &kof2003::Model(Fighter); // (model_facts.h)
+        f.colours = &kof2003::Colours();
         static const guest::Stages stages = [] {
             guest::Stages t;
             // (the panel's words are in the fix layer; the first palettes are the fighters', 7F their shadows)

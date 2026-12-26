@@ -79,6 +79,12 @@ namespace {
                 k.neither.push_back(static_cast<uint8_t>(n));
             }
             k.phase = kPhase;
+            k.colourNumbers = 0x003584;
+            k.palettes = 0x485122;
+            k.colourNames = {"A", "D"};
+            k.colourRows = 0x00FF;
+            k.secondColours = 0x20;
+            k.count = 42;
             model::Description m = fight::KofDescription(k);
             m.characters = {"K'", "Maxima", "Whip", "Lin", "Kyo Kusanagi", "Benimaru Nikaido", "Goro Daimon", "Shingo Yabuki",
                             "Iori Yagami", "Vanessa", "Seth", "Ramon", "Leona", "Ralf", "Clark", "Heidern", "Terry Bogard",
@@ -201,6 +207,8 @@ namespace {
             }
         };
         f.model = &Model();
+        static const colours::Description colours = fight::KofColours<Model>();
+        f.colours = &colours;
         static const guest::Stages stages = fight::KofStages({0x70, 0xAF, {{0x23, 0x2E}, {0x30, 0x30}, {0x32, 0x34}}});
         f.stages = &stages;
         return f;

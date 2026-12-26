@@ -96,21 +96,8 @@ const colours::Description &Colours() {
         c.sets = {"A", "B", "C", "D"};
         c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
             const uint32_t number = engine::RomWord(b, kLists + 2 * static_cast<uint32_t>(character));
-            uint32_t at = engine::RomPlace(b, engine::RomPlace(b, kTables) + 4 * number);
-            const uint32_t count = engine::RomWord(b, at), wanted = static_cast<uint32_t>(16 * set + row);
-            at += 2;
-            for (uint32_t n = 0; n < count; n++, at += 32) {
-                if (engine::RomWord(b, at) == wanted) {
-                    out[0] = 0;
-                    for (uint32_t i = 1; i < 16; i++) {
-                        // (its index is signed: the upper half is before the table)
-                        const auto place = static_cast<int16_t>(2 * engine::RomWord(b, at + 2 * i));
-                        out[i] = static_cast<uint16_t>(engine::RomWord(b, kWords + static_cast<uint32_t>(place)));
-                    }
-                    return true;
-                }
-            }
-            return false;
+            const uint32_t list = engine::RomPlace(b, engine::RomPlace(b, kTables) + 4 * number);
+            return engine::ListedPalette(b, list, kWords, static_cast<uint32_t>(16 * set + row), out);
         };
         c.loaded = [](const Board &b, int side, int &character, int &set) {
             character = Word(b, kBlocks[side] + 0xB2);

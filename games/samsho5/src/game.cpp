@@ -364,6 +364,8 @@ namespace {
             }
         };
         f.model = &Model();
+        static const colours::Description colours = fight::SamshoColours<Model>(0x0D5000);
+        f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages s = fight::SamshoStages<kBlocks, kCameraLeft, kCameraY, kZoomX>();
             s.tunes = {0x2B, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x3A, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49};

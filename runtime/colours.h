@@ -35,8 +35,18 @@ struct Description {
     bool (*palette)(const Board &b, int character, int set, int row, uint16_t out[kInRow]) = nullptr;
     // Which character's set a side's palettes are loaded with now: false, none known
     bool (*loaded)(const Board &b, int side, int &character, int &set) = nullptr;
-    // Each side's first palette on the board
+    // Or, with no `loaded`, the board's palettes themselves say: the set that is there colour for colour. `who` is which
+    // character it should be (false: not known now), for what they alone can't tell: a set two characters have alike, and
+    // one that is only seen faded so far
+    bool (*who)(const Board &b, int side, int place, int &character) = nullptr;
+    // Each side's first palette on the board; and a team whose fighters are all loaded at once (no `loaded`): how many
+    // there are, and how many palettes on from one the next is
     uint8_t firstPalette[2] = {};
+    int places = 1;
+    uint8_t placeSize = 0;
+    // Or where a palette of a set is, for a game that has every character's loaded all the time, each at its own place
+    // (`firstPalette` is not looked at then, nor `loaded`: `who` says which character a side is)
+    uint8_t (*boardPalette)(const Board &b, int character, int set, int row) = nullptr;
     // The palettes of a set that are the character's (a bit each): the rest the game puts something else in
     uint64_t rows = 0xFFFF;
     uint64_t notSecond = 0; // (those of them that are something else for player 2)

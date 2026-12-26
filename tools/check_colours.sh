@@ -13,10 +13,13 @@ COUNT=${3:?usage: tools/check_colours.sh ROMS HEADLESS CHARACTERS [BUTTONS]}
 [ -x "$RUN" ] || { echo "check_colours.sh: no program at $RUN"; exit 2; }
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
-export ROMS RUN out OUT FIRST
+# (the select screen's clock let run, where the game has one held in training: some have a screen after it that waits for it)
+CLOCK="--feature select_time=2"
+"$RUN" --roms "$ROMS" $CLOCK --frames 1 2>&1 | grep -q "no feature" && CLOCK=
+export ROMS RUN out OUT FIRST FRAMES CLOCK
 cat > "$out/one.sh" <<'ONE'
 c=$1 n=${2%=*} set=${2#*=} at="$out/$1-${2%=*}"
-"$RUN" --roms "$ROMS" --features --training --match "$c:0:$at.st" --match-button "$n:${FIRST:-0}" --frames 14000 --saves "$at" > "$at.log" 2>&1
+"$RUN" --roms "$ROMS" --features --training --match "$c:0:$at.st" --match-button "$n:${FIRST:-0}" --frames ${FRAMES:-20000} $CLOCK --saves "$at" > "$at.log" 2>&1
 f=$(sed -n 's/^match: \([0-9]*\) .*/\1/p' "$at.log")
 [ -n "$f" ] || { echo "character $c button $n: FAIL (no match)"; exit 0; }
 [ -z "$OUT" ] || shot="--shot $((f + 100)):$OUT/$c-$n.png"

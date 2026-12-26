@@ -18,12 +18,46 @@ namespace neogecomp::colours {
 
 using Tiles = int[kRows]; // (how many tiles of each palette of a set)
 
+// (what the pictures say; the rest of the set after it)
+struct Use {
+    int row, tiles = 0, animation = -2, most = 0;
+};
+inline std::vector<Description::Part> PartsOf(std::vector<Use> uses, uint64_t rows, const Board &b, int character) {
+    std::stable_sort(uses.begin(), uses.end(), [](const Use &x, const Use &y) { return !x.row != !y.row ? !x.row : x.tiles > y.tiles; });
+    const Set game = GameSet(b, character, 0);
+    std::vector<Description::Part> parts;
+    for (const Use &use : uses) {
+        const uint16_t *first = &game[static_cast<size_t>(use.row) * kInRow] + 1;
+        // (one that no picture has and that is a single colour is an empty place in the set)
+        const bool empty = !use.tiles && std::all_of(first, first + kInRow - 1, [&](uint16_t c) { return c == *first; });
+        if ((rows >> use.row & 1) && !empty) {
+            // (the body, which the character stands in)
+            parts.push_back({static_cast<uint8_t>(use.row), static_cast<int16_t>(use.row ? use.animation : -1)});
+        }
+    }
+    return parts;
+}
+// Of a game whose pictures nothing here reads: `seen`, the palettes each character's animations were seen to have, the most
+// first (made by tools/colour_parts.py from a run of the model viewer)
+using Seen = std::vector<std::vector<Description::Part>>;
+inline std::vector<Description::Part> PartsOf(const Seen &seen, uint64_t rows, const Board &b, int character) {
+    std::vector<Use> uses;
+    for (int row = 0; row < kRows; row++) {
+        uses.push_back({row});
+    }
+    if (character < static_cast<int>(seen.size())) {
+        int tiles = kRows;
+        for (const Description::Part &p : seen[static_cast<size_t>(character)]) {
+            uses[p.row].tiles = tiles--;
+            uses[p.row].animation = p.animation;
+        }
+    }
+    return PartsOf(std::move(uses), rows, b, character);
+}
+
 // `count` adds a frame's tiles; `description`: of the model viewer, of the game's; `rows`: Description::rows
 template <class Count>
 std::vector<Description::Part> PartsOf(const model::Description &description, uint64_t rows, const Board &b, int character, const Count &count) {
-    struct Use {
-        int row, tiles = 0, animation = -2, most = 0;
-    };
     std::vector<Use> uses;
     for (int row = 0; row < kRows; row++) {
         uses.push_back({row});
@@ -46,19 +80,7 @@ std::vector<Description::Part> PartsOf(const model::Description &description, ui
             }
         }
     }
-    std::stable_sort(uses.begin(), uses.end(), [](const Use &x, const Use &y) { return !x.row != !y.row ? !x.row : x.tiles > y.tiles; });
-    const Set game = GameSet(b, character, 0);
-    std::vector<Description::Part> parts;
-    for (const Use &use : uses) {
-        const uint16_t *first = &game[static_cast<size_t>(use.row) * kInRow] + 1;
-        // (one that no picture has and that is a single colour is an empty place in the set)
-        const bool empty = !use.tiles && std::all_of(first, first + kInRow - 1, [&](uint16_t c) { return c == *first; });
-        if ((rows >> use.row & 1) && !empty) {
-            // (the body, which the character stands in)
-            parts.push_back({static_cast<uint8_t>(use.row), static_cast<int16_t>(use.row ? use.animation : -1)});
-        }
-    }
-    return parts;
+    return PartsOf(std::move(uses), rows, b, character);
 }
 
 } // namespace neogecomp::colours
