@@ -147,7 +147,7 @@ constexpr const char *kInLauncher[] = {
 };
 // ... and those both have: the shader, chosen in the menu while playing and on the launcher's Settings page, where
 // Your own's preset is chosen from the shaders folder it opens (a tester, 2026-12-07: "impossible to find" there)
-constexpr const char *kInBoth[] = {"widescreen", "widescreen_walls", "shader", "slowdown", "start_in", "online_stats", "system_mode", "online_side"};
+constexpr const char *kInBoth[] = {"widescreen", "widescreen_walls", "shader", "slowdown", "start_in", "online_stats", "system_mode", "region", "online_side"};
 bool InGameMenu(const recomp::FeatureInfo &feature) {
     const std::string name = feature.name, category = feature.category;
     if (category == recomp::layout::kBoard || category == "Arcade monitor") {
@@ -162,7 +162,7 @@ const char *const kOnlineTrainingRows[] = {"training_clock", "training_health", 
 // The order a page's rows come in: those most often changed first (the rest after them, as the game lists them)
 int MenuRank(const std::string &name) {
     static const char *const kOrder[] = {
-        "free_play", "system_mode", "slowdown", "start_in", "select_time", "run_ahead", "early_frame", "one_frame_less", "twin_stick", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
+        "free_play", "system_mode", "region", "slowdown", "start_in", "select_time", "run_ahead", "early_frame", "one_frame_less", "twin_stick", "autofire_1", "autofire_2", "autofire_3", "autofire_4", "autofire_5", "autofire_6", // Game
         "shader", "widescreen", "widescreen_walls", "aspect", "overscan", "scaling", "display_vsync", "overlay_opacity", "overlay_text", "fps_counter", "input_lag", "speed_readout", "gadgets", "side_art", "side_art_picture", "side_art_size", "side_art_blur", // Display
         "custom_soundtrack", "custom_soundtrack_volume", "mono_sound", "sound_filter",                                                          // Sound
         "training_clock", "training_health", "training_power", "training_combo", "training_history", "input_display",
@@ -1212,6 +1212,10 @@ int main(int argc, char **argv) {
     // start (said when it is made). --software chooses Software whatever the setting says
     const size_t rendererAt = FeatureIndex("renderer");
     const size_t systemModeAt = FeatureIndex("system_mode");
+    const size_t regionAt = FeatureIndex("region");
+    auto regionChosen = [&features, regionAt]() {
+        return regionAt < features.size() ? static_cast<Board::Region>(std::clamp(features[regionAt], 0, 3)) : Board::Region::Bios;
+    };
     const bool aesAtStart = !online.wanted && systemModeAt < features.size() && features[systemModeAt] == 1 && board->HasAesBios();
     // Start in (Training: the game's command begun at once, as the menu's Start training), unless the program was
     // started for something else: online play, AES home console mode (unless the command's board is an MVS's), a replay,
@@ -1274,19 +1278,35 @@ int main(int argc, char **argv) {
 #endif
 
     // The EEPROM (the game's settings and scores): from the saves folder when there, written back when it changes
-    const std::string eepromPath = savesFolder.empty() ? std::string() : savesFolder + "/eeprom.bin";
-    if (!eepromPath.empty()) {
+    // (a country chosen that is not the BIOS's own, the Region feature, has a battery RAM of its own, as another board would:
+    // the BIOS keeps there each game's settings, which many cartridges have different for each country, as it first saw them)
+    if (regionChosen() != Board::Region::Bios) {
+        board->region = regionChosen();
+        board->Reset();
+    }
+    auto eepromPathNow = [&]() -> std::string {
+        if (savesFolder.empty()) {
+            return {};
+        }
+        const Board::Region region = board->region == board->BiosRegion() ? Board::Region::Bios : board->region;
+        return savesFolder + (region == Board::Region::Japan    ? "/eeprom-japan.bin"
+                              : region == Board::Region::Usa    ? "/eeprom-usa.bin"
+                              : region == Board::Region::Europe ? "/eeprom-europe.bin"
+                                                                : "/eeprom.bin");
+    };
+    auto loadEeprom = [&]() {
         std::vector<uint8_t> data;
         size_t size = 0;
         uint8_t *saved = hw.Saved(size);
-        if (ReadWholeFile(eepromPath, data) && data.size() == size) {
+        if (const std::string path = eepromPathNow(); !path.empty() && ReadWholeFile(path, data) && data.size() == size) {
             std::memcpy(saved, data.data(), size);
             // (a game locked on its copied board warning by 0.2.0's overclock at its first start: let go)
             if (board->ClearCopyNote()) {
                 printf("battery RAM: the game's note of a copied board taken out (its first start was overclocked)\n");
             }
         }
-    }
+    };
+    loadEeprom();
     // ... and the home console's memory card (System mode: AES), where its games save (memcard.bin: 2 KB, as the MiSTer
     // core keeps it)
     const std::string cardPath = savesFolder.empty() ? std::string() : savesFolder + "/memcard.bin";
@@ -1373,11 +1393,18 @@ int main(int argc, char **argv) {
     // board's own kept in the saves folder. A store the game has never written (before the game's first power on) has the game's first power on run unseen first, on a board of its own, so that the game's own settings
     // are there to be changed and the game does not write them over
     BoardSettingsInPlay boardSettings;
-    boardSettings.Loaded(hw.Store());
-    if (BoardSettingsInPlay::AnyChosen(features) && StoreBlank(hw.Store())) {
+    auto boardSettingsLoaded = [&]() {
+        boardSettings.Loaded(hw.Store());
+        if (!BoardSettingsInPlay::AnyChosen(features) || !StoreBlank(hw.Store())) {
+            return;
+        }
         auto first = std::make_unique<Board>();
         std::string why;
         if (LoadSet(romFolder, config, *first, why)) {
+            if (board->region != Board::Region::Bios) {
+                first->region = board->region;
+                first->Reset();
+            }
             Hw firstHw(first);
             Hw::StartCpu(*first);
             // (written once what it holds has stood for two seconds: an EEPROM's every word, a battery RAM's settings,
@@ -1414,7 +1441,8 @@ int main(int argc, char **argv) {
             }
         }
         boardSettings.Loaded(hw.Store());
-    }
+    };
+    boardSettingsLoaded();
     {
         SettingsStore store = hw.Store();
         boardSettings.Apply(store, features);
@@ -1456,6 +1484,7 @@ int main(int argc, char **argv) {
     };
     auto saveKept = [&]() {
         saveCard();
+        const std::string eepromPath = eepromPathNow();
         if (eepromPath.empty() || !hw.SavedChanged() || netGuest || replayShown) {
             return;
         }
@@ -2375,6 +2404,7 @@ int main(int argc, char **argv) {
     };
     int rendererNoted = rendererAtStart; // (the Renderer setting as last seen: a change in the menu is said once)
     int systemModeNoted = systemModeAt < features.size() ? features[systemModeAt] : 0;
+    Board::Region regionNoted = regionChosen();
     if (aesMissingAtStart) {
         say("NO AES BIOS FOUND - MVS MODE");
     }
@@ -4232,9 +4262,11 @@ int main(int argc, char **argv) {
     // come later) are the same either way. In an online match both sides have the board at power-on (the host's,
     // sent whole: small) and the host's choice of this (a Game page feature); each runs the boot itself (bootUnseen) with
     // no controls before the match's first frame, so the two are alike at the title
-    const uint64_t titleFrame = config.count("title_frame") ? strtoull(config["title_frame"].c_str(), nullptr, 0) : 0;
+    // (title_frame is the BIOS's own country's: another's warning comes before it)
+    const uint64_t titleFrameOwn = config.count("title_frame") ? strtoull(config["title_frame"].c_str(), nullptr, 0) : 0;
+    auto titleFrame = [&, titleFrameOwn]() { return titleFrameOwn + board->WarningFrames(); };
     const size_t bootAt = FeatureIndex("boot");
-    auto skipBoot = [&]() { return titleFrame > 0 && bootAt < features.size() && features[bootAt] == 0; };
+    auto skipBoot = [&]() { return titleFrameOwn > 0 && bootAt < features.size() && features[bootAt] == 0; };
     bool booting = skipBoot();
     if (!startState.empty()) {
         std::vector<uint8_t> data;
@@ -4259,13 +4291,26 @@ int main(int argc, char **argv) {
         if (LoadSet(romFolder, config, *fresh, why)) {
             if (!forceMvs && systemModeAt < features.size() && features[systemModeAt] == 1 && fresh->HasAesBios()) {
                 fresh->aes = true;
+            }
+            fresh->region = regionChosen();
+            if (fresh->aes || fresh->region != Board::Region::Bios) {
                 fresh->Reset();
             }
             saveScores();
             scores.BoardMade();
+            // (another country's board: its own battery RAM, this one's written out first. Not in another's online
+            // match, whose board is the host's)
+            const std::string eepromBefore = eepromPathNow();
+            saveKept();
             hw.CarryOver(*fresh);
             Hw::StartCpu(*fresh);
             board = std::move(fresh);
+            if (!netGuest && eepromPathNow() != eepromBefore) {
+                std::fill(board->backup.begin(), board->backup.end(), uint8_t{0});
+                board->backupChanged = false;
+                loadEeprom();
+                boardSettingsLoaded();
+            }
             {
                 SettingsStore store = hw.Store(); // (the Board page's settings, as they are chosen now)
                 boardSettings.Apply(store, features);
@@ -4555,7 +4600,7 @@ int main(int argc, char **argv) {
         const uint32_t none[3] = {0, 0, 0};
         const uint32_t *forcedBefore = controls.forced;
         controls.forced = none;
-        while (board->frame < titleFrame) {
+        while (board->frame < titleFrame()) {
             controls.readThisFrame = false;
             beforeFrame();
             hw.NetFrame();
@@ -6254,7 +6299,9 @@ int main(int argc, char **argv) {
                 say("RENDERER: WHEN THE GAME STARTS AGAIN"); // (the menu's change, used at the next start)
             }
         }
-        if (!net && systemModeAt < features.size() && features[systemModeAt] != systemModeNoted) {
+        // (not while a replay plays or is recorded on from: the features are the replay's then, and its state has its board)
+        const bool ownBoard = !net && replayRun.own.empty();
+        if (ownBoard && systemModeAt < features.size() && features[systemModeAt] != systemModeNoted) {
             systemModeNoted = features[systemModeAt];
             if (systemModeNoted == 1) {
                 if (board->HasAesBios()) {
@@ -6267,6 +6314,14 @@ int main(int argc, char **argv) {
                 resetBoard();
                 say("MVS (ARCADE) MODE");
             }
+        }
+        if (ownBoard && regionChosen() != regionNoted) {
+            regionNoted = regionChosen();
+            resetBoard();
+            say(regionNoted == Board::Region::Japan    ? "REGION: JAPAN"
+                : regionNoted == Board::Region::Usa    ? "REGION: USA"
+                : regionNoted == Board::Region::Europe ? "REGION: EUROPE"
+                                                       : "REGION: AS THE BIOS HAS IT");
         }
         if (beginNowAt && frameCount == beginNowAt) {
             beginNowAt = 0;
@@ -6725,7 +6780,7 @@ int main(int argc, char **argv) {
             next = std::chrono::steady_clock::now();
         }
         // (straight to the title: until the board's frame there; turned off meanwhile, the picture comes back at once)
-        if (booting && (netOn || !skipBoot() || board->frame >= titleFrame)) {
+        if (booting && (netOn || !skipBoot() || board->frame >= titleFrame())) {
             booting = false;
             next = std::chrono::steady_clock::now();
         }

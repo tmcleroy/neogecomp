@@ -239,6 +239,13 @@ namespace {
              "with an AES home BIOS (neo-epo.bin, neo-po.bin or aes.rom) from neogeo.zip for console-exclusive menus, versus, "
              "practice and difficulty options; the Coin button acts as Select. Falls back to MVS if no AES BIOS is found.",
              0, {"MVS (arcade)", "AES (home console)"}, {"mvs", "aes"}},
+            // (NeoGeo::Region, in its order)
+            {"region", "Game", "Region",
+             "The country the board is set for. Many games change with it: the title, the language, the blood, some of the rules; "
+             "others are the same everywhere. As the BIOS has it: Europe and Asia's. "
+             "Works with either System mode, and needs no other BIOS file. The game starts again when it is changed in the menu. "
+             "Online, the host's choice is used for both.",
+             0, {"As the BIOS has it", "Japan", "USA", "Europe"}, {"bios", "japan", "usa", "europe"}},
             // (custom_soundtrack: port/soundtrack.h; on in Enhanced, off in Pure, as cps2recomp's)
             {"custom_soundtrack", "Sound", "Custom soundtrack",
              "Plays your own music files in place of the board's music; the sound effects and voices are "

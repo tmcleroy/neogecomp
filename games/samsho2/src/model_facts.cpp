@@ -13,6 +13,7 @@
 // over and stays here, 1 it goes round to its first record, 2 to 4 a sound, 8 the picture moved, 9 the boxes.
 #include "model_facts.h"
 
+#include "../../../runtime/colour_parts.h"
 #include "../../../runtime/fight.h"
 
 #include <algorithm>
@@ -90,23 +91,35 @@ namespace {
         const bool stage = palette < 0x10 || palette == 0x22 || palette == 0x9E || (palette & 0xF0) == 0xA0 || palette >= 0xC0;
         return stage ? NeoVideo::Parts::Stage : (palette & 0xF8) == 0x18 ? NeoVideo::Parts::Neither : NeoVideo::Parts::Model;
     }
+    // A picture's palette (its first tile's) and how many tiles it is
+    struct Shape {
+        uint8_t palette = 0;
+        int tiles = 0;
+        bool nothing = false;
+    };
     // Whether a sprite's picture is in the fighter's palettes or in those of what it throws, not nothing (one empty tile),
     // dust or the stage's: by its first tile (04120). Its long is in the table at 72000: its shape in the top four bits, its
     // size in the next ones and its data's place in words from 82004 on. The data: the tile's number and its attributes,
     // whose high byte is the palette, for shape 0; a word first for 9 (045E8); the attributes first for the others
-    bool Seen(const Board &b, uint32_t picture) {
+    Shape ShapeOf(const Board &b, uint32_t picture) {
         const uint32_t about = RomLong(b, 0x72000 + 4 * (picture & 0x7FFF)), shape = about >> 28;
         const uint32_t data = 0x82004 + 2 * (about & 0x7FFFF);
-        if (shape == 0 && (about >> 19 & 0x1FF) == 0 && RomWord(b, data) == 0) {
-            return false;
-        }
-        return Kind(RomByte(b, data + (shape == 0 ? 2 : shape == 9 ? 4 : 0))) == NeoVideo::Parts::Model;
+        Shape s;
+        s.nothing = shape == 0 && (about >> 19 & 0x1FF) == 0 && RomWord(b, data) == 0;
+        s.palette = RomByte(b, data + (shape == 0 ? 2 : shape == 9 ? 4 : 0));
+        s.tiles = static_cast<int>(((about >> 19 & 31) + 1) * ((about >> 24 & 15) + 1));
+        return s;
+    }
+    bool Seen(const Board &b, uint32_t picture) {
+        const Shape s = ShapeOf(b, picture);
+        return !s.nothing && Kind(s.palette) == NeoVideo::Parts::Model;
     }
 
     struct Record {
         uint32_t next = 0;  // where the one after it is
         int time = 1;       // the frames it is shown for
         bool over = false, round = false, drawn = false;
+        uint32_t pictures[4] = {}, count = 0;
     };
     Record Read(const Board &b, uint32_t at) {
         Record r;
@@ -133,7 +146,8 @@ namespace {
             at += 2 * static_cast<uint32_t>(took);
         }
         for (uint32_t n = 0; n < sprites; n++) {
-            r.drawn |= Seen(b, RomWord(b, at + 2 * n));
+            r.pictures[r.count++] = RomWord(b, at + 2 * n);
+            r.drawn |= Seen(b, r.pictures[n]);
         }
         r.next = words == 0 ? at + 2 * sprites : 0;
         return r;
@@ -295,6 +309,45 @@ const model::Description &Model() {
             y = Word(b, at + 0x50) + 0x120 - Word(b, kCameraY) - kFirstLine;
         };
         return m;
+    }();
+    return d;
+}
+
+// The characters' colours: a fighter's eight palettes are at a long of the table at FD10, whose first for each character is
+// at FCA4 (0FDA0 loads them, 10 on for player 1 and 18 on for player 2). Each side has a byte for each character, 0 or 12:
+// how much further on its second colours are.
+const colours::Description &Colours() {
+    static const colours::Description d = [] {
+        constexpr uint32_t kFirst = 0x00FCA4, kSets = 0x00FD10, kSecond = 0x12;
+        static constexpr uint32_t kColour[2] = {0x1009FA, 0x100A0C};
+        colours::Description c;
+        c.sets = {"A", "D"};
+        c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+            const uint32_t which = RomByte(b, kFirst + kNumbers[character]) + (set ? kSecond : 0);
+            return colours::InProgram(b, kBank + (RomLong(b, kSets + 4 * which) & 0xFFFFF) + 32 * static_cast<uint32_t>(row), out);
+        };
+        c.loaded = [](const Board &b, int side, int &character, int &set) {
+            const uint8_t number = Byte(b, kCharacterChosen[side]);
+            const auto *at = std::find(std::begin(kNumbers), std::end(kNumbers), number);
+            character = static_cast<int>(at - std::begin(kNumbers));
+            set = Byte(b, kColour[side] + number) ? 1 : 0;
+            return at != std::end(kNumbers);
+        };
+        c.firstPalette[0] = 0x10;
+        c.firstPalette[1] = 0x18;
+        c.rows = 0xFF;
+        c.parts = [](const Board &b, int character) {
+            return colours::PartsOf(Model(), Colours().rows, b, character, [](const Board &board, int, uint32_t frame, colours::Tiles &tiles) {
+                const Record r = Read(board, frame);
+                for (uint32_t n = 0; n < r.count; n++) {
+                    const Shape s = ShapeOf(board, r.pictures[n]);
+                    if (!s.nothing && (s.palette & 0xF8) == 0x10) {
+                        tiles[s.palette & 7] += s.tiles;
+                    }
+                }
+            });
+        };
+        return c;
     }();
     return d;
 }

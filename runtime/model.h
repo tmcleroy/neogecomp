@@ -75,11 +75,14 @@ struct Description {
 
 // The page's rows put in the game's list (its commands from `game.commands.size()` on); the values it is given after are
 // in the order of `game.features`
-void Register(const Description &description, Game &game);
+// (`editor`: the game has its colours told, runtime/colours.h, and the viewer its colour editor)
+void Register(const Description &description, Game &game, bool editor = false);
 
 // The page's commands: which of them `which` is (an index into Game::commands), if any
 bool IsStart(int which);
 int StartCommand();
+// The command that starts it was chosen: the viewer by itself, or its colour editor (colour_editor.h)
+void Starting(int which);
 bool Command(Board &b, int which); // (one done to the board as it is: Game::commandNow)
 std::string CommandFolder(int which);
 // (checks: a match of any character on any stage: neogecomp-headless --match) What the match is to be, written each frame
@@ -105,7 +108,8 @@ bool Arrived(Board &b);
 // While viewing: before and after each frame; and nothing of the viewer's left in the video once it is over
 void BeforeFrame(Board &b, const std::vector<int> &values);
 void AfterFrame(Board &b, const std::vector<int> &values);
-void Off(Board &b);
+// (`going`: only for another character or stage to be fetched: the colour editor goes on there)
+void Off(Board &b, bool going = false);
 // As the game reads the controls: player 1's taken for the panel, or left to the character being played
 void TakeControls(Board &b);
 // How many times slower the game is to run (1: at its own speed)

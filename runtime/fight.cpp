@@ -428,7 +428,7 @@ namespace {
         if (Viewing(b) && !g_run.on && model::Changed(values) && b.HasKept(Board::kViewerSlot)) {
             // (another character or stage: back to the select screen as it was kept on the way, not the board from its start)
             b.PutBack(Board::kViewerSlot);
-            model::Off(b);
+            model::Off(b, true);
             model::Begin(values, true);
             b.featureWords[kSession] = kViewer | model::Key() << 8;
             g_run = Run{};
@@ -443,7 +443,7 @@ namespace {
             g_run.on = !model::Arrived(b);
         }
         if (!Viewing(b) || g_run.on || !Fighting(b)) {
-            model::Off(b);
+            model::Off(b, Viewing(b));
             return;
         }
         for (int p = 0; p < 2 && g_facts.setLife; p++) {
@@ -499,6 +499,9 @@ namespace {
     }
 
     void BeforeFrame(Board &b, const std::vector<int> &values) {
+        if (g_facts.colours) {
+            colours::BeforeFrame(values);
+        }
         if (g_facts.strip.first || g_facts.stageColumns) {
             b.video.strip = g_facts.strip;
             b.video.Wide(Value(values, kWide) > 0 && Fighting(b) && !Viewing(b));
@@ -1540,6 +1543,9 @@ Game MakeGame(const Facts &facts) {
         // (the board made anew is a training session: its kSession is set as it is made, game.start)
         g_run = Run{};
         g_run.view = g_run.begin = model::IsStart(which);
+        if (g_run.view) {
+            model::Starting(which);
+        }
         g_run.on = which == 0 || g_run.view;
         g_run.pending = which == 0 ? 1 : g_run.view ? kViewer : 0;
     };
@@ -1558,6 +1564,9 @@ Game MakeGame(const Facts &facts) {
         b.afterInputRead = AfterInputRead;
         b.featureWords[kSession] = g_run.pending; // (any other board made, a Reset's too, is not a session)
         g_run.pending = 0;
+        if (g_facts.colours) {
+            colours::Attach(b);
+        }
         if (g_facts.start) {
             g_facts.start(b);
         }
@@ -1586,7 +1595,10 @@ Game MakeGame(const Facts &facts) {
         game.panel = []() -> const model::Panel & { return model::ShownPanel(); };
         game.slowedBy = [](const Board &b, const std::vector<int> &values) { return Viewing(b) && !g_run.on ? model::SlowedBy(values) : 1; };
         game.noAhead = [](const Board &b) { return Viewing(b); };
-        model::Register(*facts.model, game);
+        model::Register(*facts.model, game, facts.colours != nullptr);
+    }
+    if (facts.colours && facts.model) {
+        colours::Register(*facts.colours, facts.model->characters, game);
     }
     if (facts.stages) {
         guest::Register(facts, game);

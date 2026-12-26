@@ -61,7 +61,17 @@ public:
     bool HasAesBios() const {
         return !aesBios.empty();
     }
+    // The country the BIOS says it is for, which the games take their title, language and rules from (its byte 401, at C00401;
+    // the BIOS keeps it at 10FD83): the BIOS's own (sp-s2.sp1's and neo-epo.bin's: Europe), or that byte changed to another's,
+    // as the BIOSes made for each country differ there. Part of the board's state; put in at Reset
+    enum class Region : uint8_t { Bios, Japan, Usa, Europe };
+    Region region = Region::Bios;
+    Region BiosRegion() const; // (the MVS BIOS's own country, as its file has it)
+    // How many frames later than on the BIOS's own (Europe's) board a game starts: the BIOS shows Japan's and the USA's boards
+    // a warning after its own logo, unless the cartridge shows its own (its byte 114)
+    uint64_t WarningFrames() const;
     void SelectBios();
+    void UseTranslatedCode();
 
     std::vector<uint8_t> ram;     // 64 KB
     std::vector<uint8_t> backup;  // 64 KB of battery RAM (kept in the saves folder)

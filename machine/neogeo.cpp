@@ -27,6 +27,44 @@ void NeoGeo::SelectBios() {
             bios = mvsBios;
         }
     }
+    if (region == Region::Bios) {
+        return;
+    }
+    // (the BIOS adds up all its bytes but 80 and 81 as it starts, and stops at a ROM error unless the sum is byte 80; 81 is the
+    // same: both changed with the country. A BIOS with no such sum, a UniBIOS as aes.rom, say, is left as it is)
+    constexpr size_t kSum = 0x80, kCountry = 0x401;
+    if (bios.size() <= kCountry) {
+        return;
+    }
+    uint8_t sum = 0;
+    for (size_t i = 0; i < bios.size(); i++) {
+        sum = static_cast<uint8_t>(sum + (i == kSum || i == kSum + 1 ? 0 : bios[i]));
+    }
+    if (bios[kSum] != sum || bios[kSum + 1] != sum) {
+        return;
+    }
+    const uint8_t country = static_cast<uint8_t>(static_cast<int>(region) - 1); // (0 Japan, 1 the USA, 2 Europe)
+    bios[kSum] = bios[kSum + 1] = static_cast<uint8_t>(sum + country - bios[kCountry]);
+    bios[kCountry] = country;
+}
+
+NeoGeo::Region NeoGeo::BiosRegion() const {
+    const int country = mvsBios.size() > 0x401 ? mvsBios[0x401] : 0xFF;
+    return country <= 2 ? static_cast<Region>(country + 1) : Region::Bios;
+}
+
+uint64_t NeoGeo::WarningFrames() const {
+    if (aes || region == Region::Bios || region == BiosRegion() || program.size() <= 0x114 || program[0x114] != 0) {
+        return 0;
+    }
+    return region == Region::Japan ? 300 : region == Region::Usa ? 302 : 0;
+}
+
+// The translated code of the program and the BIOS, if it was made from the ones loaded: their CRCs. The BIOS as its file is, not
+// with its country changed: translated code reads that byte from the board as the BIOS's own does, so it is the same for each
+void NeoGeo::UseTranslatedCode() {
+    const std::vector<uint8_t> &file = aes ? aesBios : mvsBios;
+    cpu.UseNativeCode(program.data(), cpu.romSize, file.data(), file.size(), 0xC00000);
 }
 
 void NeoGeo::Reset() {
@@ -66,9 +104,7 @@ void NeoGeo::Reset() {
     cpu.rom = program.data();
     cpu.romSize = static_cast<uint32_t>(std::min<size_t>(program.size(), 0x100000));
     SetWaits();
-    // (the translated code of each, if it was made from the program and the BIOS loaded: their CRCs; the interpreter
-    // runs any other)
-    cpu.UseNativeCode(program.data(), cpu.romSize, bios.data(), bios.size(), 0xC00000);
+    UseTranslatedCode(); // (the interpreter runs any other)
     // (power-on, as on the MiSTer core: the reset is let go as line kWatchdogLine begins, the 68000 reading its vectors
     // and starting kResetCycles later, as after the watchdog's; and the LSPC2 starts its line count again then, at
     // 0x001, so that the first frame lasts kPowerOnLines lines and kPowerOnCycles cycles more from there. The port's
@@ -650,7 +686,7 @@ uint64_t NeoGeo::StateHash() const {
     mix(video.s.vram, sizeof video.s.vram);
     mix(video.s.palette, sizeof video.s.palette);
     mix(backup.data(), backup.size());
-    const uint8_t modeAes = aes ? 1 : 0;
+    const uint8_t modeAes = static_cast<uint8_t>((aes ? 1 : 0) | static_cast<int>(region) << 4);
     mix(&modeAes, sizeof modeAes);
     if (aes) {
         mix(card.data(), card.size());
@@ -688,9 +724,12 @@ void NeoGeo::Serialize(Archive &ar) {
     ar.Pod(pictures);
     ar.Pod(systemHeld);
     ar.Pod(featureWords);
-    // (0: an MVS; 2: an AES with its memory card; 1: an AES of before the card was here, the board's own card left as it is)
-    uint8_t modeAes = aes ? 2 : 0;
+    // (0: an MVS; 2: an AES with its memory card; 1: an AES of before the card was here, the board's own card left as it is;
+    // and the country in its high four bits, 0 the BIOS's own, as in every state of before it could be chosen)
+    uint8_t modeAes = static_cast<uint8_t>((aes ? 2 : 0) | static_cast<int>(region) << 4);
     ar.Pod(modeAes);
+    const uint8_t wantRegion = modeAes >> 4;
+    modeAes &= 0x0F;
     if (modeAes == 2) {
         ar.Vec(card);
     }
@@ -709,14 +748,15 @@ void NeoGeo::Serialize(Archive &ar) {
     if (!ar.Saving()) {
         aheadPending = false; // (a state put on the board: its picture is drawn by Redraw, or by the next frame)
         const bool wantAes = modeAes != 0;
-        if (wantAes && !HasAesBios()) {
+        if ((wantAes && !HasAesBios()) || wantRegion > static_cast<uint8_t>(Region::Europe)) {
             ar.Fail();
             return;
         }
-        if (wantAes != aes) {
+        if (wantAes != aes || wantRegion != static_cast<uint8_t>(region)) {
             aes = wantAes;
+            region = static_cast<Region>(wantRegion);
             SelectBios();
-            cpu.UseNativeCode(program.data(), cpu.romSize, bios.data(), bios.size(), 0xC00000);
+            UseTranslatedCode();
             SetWaits();
         }
         CartOverlay();
@@ -749,6 +789,7 @@ void NeoGeo::Redraw() {
     if (video.parts.on && video.parts.made) {
         video.parts.stage.swap(copy.parts.stage);
         video.parts.model.swap(copy.parts.model);
+        video.parts.modelEntry.swap(copy.parts.modelEntry);
         video.parts.made(video.parts.of, m_picture.data());
     }
     video.widePicture.swap(copy.widePicture);

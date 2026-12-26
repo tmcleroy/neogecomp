@@ -21,6 +21,7 @@
 #pragma once
 
 #include "one_game.h"
+#include "colour_parts.h"
 #include "fight.h"
 #include "model.h"
 
@@ -179,6 +180,21 @@ namespace samsho_model {
         const uint32_t kind = RomWord(b, at + 6 + 4 * more) & 0x1F, boxes = RomWord(b, at + 8 + 4 * more);
         f.next = at + 10 + 4 * more + (boxes & 0x10 ? 0 : 6 * (boxes & 7)) + (boxes & 8 ? 2 : 0) + RomByte(b, TheSamshoModel().movements + kind);
         return f;
+    }
+
+    // A frame's tiles by palette, for the colour editor (colour_parts.h)
+    inline void CountTiles(const Board &b, int, uint32_t frame, colours::Tiles &tiles) {
+        const uint32_t head = RomByte(b, frame), groups = TheSamshoModel().third ? 16 : 32, each = 0x10000 / groups;
+        for (uint32_t n = 0; n <= (head >> 2 & 1) + (head >> 3 & 1); n++) {
+            const uint32_t word = RomWord(b, frame + 2 + 2 * n);
+            const uint32_t place = PictureAt(b, word / each) + 4 * (word % each), end = PictureAt(b, word / each + groups);
+            if (place < end && word != TheSamshoModel().blank) {
+                const uint32_t picture = RomLong(b, place), palette = PaletteOf(b, picture, end);
+                if (palette >= 0x80 && palette < 0xA0) {
+                    tiles[palette - 0x80] += static_cast<int>(((picture >> 19 & 31) + 1) * ((picture >> 24 & 15) + 1));
+                }
+            }
+        }
     }
 
     // (which numbers are animations of their own, found once a character: several numbers are the same one, one has

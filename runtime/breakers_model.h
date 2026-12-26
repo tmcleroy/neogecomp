@@ -15,6 +15,7 @@
 #pragma once
 
 #include "one_game.h"
+#include "colour_parts.h"
 #include "fight.h"
 #include "model.h"
 
@@ -226,6 +227,18 @@ namespace engine {
     inline void NoSliding(Board &b, uint32_t at) {
         SetWord(b, at + kLastX, static_cast<uint16_t>(Word(b, at + kX)));
         SetWord(b, at + kSlid, 0);
+    }
+
+    // A frame's tiles by palette, for the colour editor (colour_parts.h): a picture is in one, so many on from the fighter's
+    // first by its turns' high byte (020BEE), and begins with its rows and its columns
+    inline void CountTiles(const Board &b, int character, uint32_t frame, colours::Tiles &tiles) {
+        const Picture &p = PictureOf(b, character, frame);
+        const uint32_t place = RomWord(b, 0x100000 + 4 * p.number) << 16 | RomWord(b, 0x100002 + 4 * p.number);
+        const uint32_t at = place - (place >= 0x200000 ? 0x100000 : 0);
+        const uint32_t row = static_cast<uint32_t>(p.turns) >> 8 & 0xFF;
+        if (row < colours::kRows && at + 1 < b.program.size()) {
+            tiles[row] += b.program[at] * b.program[at + 1];
+        }
     }
 
     // Held as by a hit, with the picture put where its list would have left it

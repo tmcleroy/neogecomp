@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+//
+// The colour editor's parts of a character (colours::Description::parts), from what the model viewer already knows: every
+// frame of the character's animations gone through, and how much of each of a set's palettes its picture has, which the
+// game's facts read from the picture's own data. The first palette of a set is the body; the others come the most used
+// first, each with the animation that has the most of it; then the rest of the set, which only what is thrown or comes of
+// a hit can have.
+#pragma once
+
+#include "colours.h"
+#include "model.h"
+
+#include <algorithm>
+#include <vector>
+
+namespace neogecomp::colours {
+
+using Tiles = int[kRows]; // (how many tiles of each palette of a set)
+
+// `count` adds a frame's tiles; `description`: of the model viewer, of the game's; `rows`: Description::rows
+template <class Count>
+std::vector<Description::Part> PartsOf(const model::Description &description, uint64_t rows, const Board &b, int character, const Count &count) {
+    struct Use {
+        int row, tiles = 0, animation = -2, most = 0;
+    };
+    std::vector<Use> uses;
+    for (int row = 0; row < kRows; row++) {
+        uses.push_back({row});
+    }
+    for (int list = 0; list < description.lists; list++) {
+        for (int index = 0; index < description.perList; index++) {
+            Tiles here = {};
+            int frames = 0;
+            for (uint32_t frame = description.animationAt(b, character, list, index); frame && frames++ < 0x100;) {
+                count(b, character, frame, here);
+                const uint32_t next = description.nextFrame(b, character, frame);
+                frame = next > frame ? next : 0;
+            }
+            for (Use &use : uses) {
+                use.tiles += here[use.row];
+                if (here[use.row] > use.most) {
+                    use.most = here[use.row];
+                    use.animation = list * description.perList + index;
+                }
+            }
+        }
+    }
+    std::stable_sort(uses.begin(), uses.end(), [](const Use &x, const Use &y) { return !x.row != !y.row ? !x.row : x.tiles > y.tiles; });
+    const Set game = GameSet(b, character, 0);
+    std::vector<Description::Part> parts;
+    for (const Use &use : uses) {
+        const uint16_t *first = &game[static_cast<size_t>(use.row) * kInRow] + 1;
+        // (one that no picture has and that is a single colour is an empty place in the set)
+        const bool empty = !use.tiles && std::all_of(first, first + kInRow - 1, [&](uint16_t c) { return c == *first; });
+        if ((rows >> use.row & 1) && !empty) {
+            // (the body, which the character stands in)
+            parts.push_back({static_cast<uint8_t>(use.row), static_cast<int16_t>(use.row ? use.animation : -1)});
+        }
+    }
+    return parts;
+}
+
+} // namespace neogecomp::colours

@@ -230,6 +230,7 @@ namespace {
             }
         };
         f.model = &matrim::Model();
+        f.colours = &matrim::Colours();
         static const guest::Stages stages = [] {
             guest::Stages t = fight::NoiseStages<0x10B136, 0x10B142, 0x102F6E, 0x102DA2>();
             t.tunes = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2D, 0x2E, 0x2F};

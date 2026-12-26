@@ -19,6 +19,7 @@
 //     of its own
 #pragma once
 
+#include "colours.h"
 #include "game.h"
 #include "guest.h"
 #include "model.h"
@@ -114,6 +115,8 @@ struct Facts {
     // The model viewer (model.h): what it needs of the game, or none. Its match is reached as Start training's select
     // screen is, then player 1's first button pressed for both sides while Description::choose says what is chosen
     const model::Description *model = nullptr;
+    // Where its characters' colours are, for the player's own (colours.h) and the model viewer's colour editor, or none
+    const colours::Description *colours = nullptr;
     // Which of its picture is its stage and where its camera is, for other games' stages in it and its own in other games
     // (guest.h, the Stage page), or none
     const guest::Stages *stages = nullptr;

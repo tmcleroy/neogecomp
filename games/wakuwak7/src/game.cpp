@@ -6,6 +6,7 @@
 // here. peon2's fbneo-training-mode (games/wakuwak7) gave the first places to look (life, the gauge and its stocks, the
 // facing, the clock); a description only, no code taken from it. There is no public hit box viewer for the game: the
 // boxes are as its own test reads them (the routines at 0C1412 to 0C1A04, 0B7CBE and 002416).
+#include "../../../runtime/colour_parts.h"
 #include "../../../runtime/fight.h"
 #include "../../../runtime/native68k.h"
 #include "../../../runtime/script_model.h"
@@ -272,6 +273,26 @@ namespace {
         const uint32_t record = bank + (model::RomLong(b, bank - 0x100000 + (list & 0xFFFFFF) + frame) & 0xFFFFFF) - 0x100000;
         return (model::RomWord(b, record) & 0xFF) != 0 || model::RomWord(b, record + 2) > 1;
     }
+    // A frame's tiles by palette, for the colour editor: a record is its kind and its columns (a byte each), its rows, its
+    // place, and by the kind (03B742): 1 a word whose high byte is the palette of all its tiles, 2 two words a tile, the
+    // second one's its palette, 0 the place of another record's
+    void CountTiles(const Board &b, int character, uint32_t frame, colours::Tiles &tiles) {
+        const uint32_t list = model::RomLong(b, 0x1B098 + 4u * static_cast<uint32_t>(character)), bank = 0x100000 * (list >> 24 & 7);
+        const auto place = [&](uint32_t at) { return bank - 0x100000 + (at & 0xFFFFFF); };
+        const uint32_t record = place(model::RomLong(b, bank - 0x100000 + (list & 0xFFFFFF) + frame));
+        const uint32_t count = std::min((model::RomWord(b, record) & 0xFF) * model::RomWord(b, record + 2), 0x400u);
+        uint32_t data = record + 8, kind = model::RomWord(b, record) >> 8;
+        if (!kind) {
+            data = place(model::RomLong(b, data));
+            kind = model::RomWord(b, data - 8) >> 8;
+        }
+        for (uint32_t n = 0; n < count; n++) {
+            const uint32_t row = model::RomWord(b, kind == 1 ? data : data + 4 * n + 2) >> 8;
+            if (row < colours::kRows) {
+                tiles[row]++;
+            }
+        }
+    }
     Shown Expand(const Board &b, int character, uint32_t at) {
         Shown s;
         while (s.steps.size() < kMostSteps) {
@@ -436,6 +457,40 @@ namespace {
         return d;
     }
 
+    // The characters' colours: a list each of its own palettes and one of what it throws and makes (longs at 702C, the
+    // second nine on): how many, then a word each for every colour in turn, a palette's number from 70D8 on (0: none). The
+    // loader (037F0C) puts player 1's in 10 on and 20 on and player 2's in 30 on and 40 on. A block has its colour at 90,
+    // doubled.
+    const colours::Description &Colours() {
+        static const colours::Description d = [] {
+            constexpr uint32_t kLists = 0x702C, kPalettes = 0x70D8, kLoaded = 0x1017AC;
+            constexpr int kCharacters = 9;
+            colours::Description c;
+            c.sets = {"A", "B", "C", "D"};
+            c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+                const uint32_t list = model::RomLong(b, kLists + 4u * static_cast<uint32_t>(character + (row < 16 ? 0 : kCharacters)));
+                const uint32_t count = model::RomWord(b, list), at = static_cast<uint32_t>(row & 15);
+                const uint32_t number = at < count ? model::RomWord(b, list + 2 + 2 * (count * static_cast<uint32_t>(set) + at)) : 0;
+                return number && colours::InProgram(b, kPalettes + 32 * number, out);
+            };
+            c.loaded = [](const Board &b, int side, int &character, int &set) {
+                character = fight::Word(b, kLoaded + 4 * static_cast<uint32_t>(side)) / 4;
+                set = fight::Word(b, Block(side) + 0x90) / 2;
+                return character >= 0 && character < kCharacters && set >= 0 && set < 4;
+            };
+            c.firstPalette[0] = 0x10;
+            c.firstPalette[1] = 0x30;
+            c.rows = 0xFFFFFFFF;
+            c.parts = [](const Board &b, int character) {
+                return colours::PartsOf(Model(), Colours().rows, b, character, [](const Board &board, int who, uint32_t frame, colours::Tiles &tiles) {
+                    CountTiles(board, who, States::StepOf(board, who, frame).frame, tiles);
+                });
+            };
+            return c;
+        }();
+        return d;
+    }
+
     // Its stage in other games, and theirs in it (runtime/guest.h). The stages' palettes are B0 to CF; 10 and 30 on are the
     // fighters', 50 their shadows, 78 and 79 the two faces of the panel
     const guest::Stages &TheStages() {
@@ -461,6 +516,7 @@ namespace {
         fight::Facts f;
         f.stages = &TheStages();
         f.model = &Model();
+        f.colours = &Colours();
         // (Start training: its How to play, then the character select, frames after both players joined, nothing pressed)
         f.selectAfterJoin = 2620;
         // (the character select: each side's word at 100BDA and 100BDB is 7 while it chooses and 1 once it has chosen)

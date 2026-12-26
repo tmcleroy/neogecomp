@@ -22,6 +22,11 @@ struct Panel {
         bool dim = false;        // (nothing to change just now)
         bool line = false;       // a line above it: another group
         bool changed = false;    // (not as it is to begin with: its value in another colour)
+        // (the colour editor's) A slider: the colours along it (red in the low byte) and how far along it is; and a colour
+        // shown at the row's end (0: none)
+        std::vector<uint32_t> bar = {};
+        float at = 0;
+        uint32_t chip = 0;
     };
     struct Hint {
         std::string button, what;
@@ -36,12 +41,31 @@ struct Panel {
     bool paused = false;
     std::vector<Hint> hints; // along the bottom (also with the panel put away)
     std::string note;        // over the hints: what was saved
+    // The colour editor's (runtime/colour_editor.h): its pages, in place of the title, and the one shown; and under row
+    // `swatchesAfter` (-1: none) a palette's colours, the one chosen, and that one as the game has it and as it is now
+    struct Swatch {
+        uint32_t colour;
+        bool reached, locked; // (a change is made to it; or never)
+    };
+    std::vector<std::string> tabs;
+    int tab = 0;
+    int swatchesAfter = -1, swatch = 0;
+    std::vector<Swatch> swatches;
+    uint32_t was = 0, now = 0;
+    std::string colour;
 
     // Everything the drawing is made of: it is drawn again when this changes
     std::string Key() const {
         std::string key = std::to_string(shown) + title + "|" + std::to_string(chosen) + "|" + std::to_string(frame) + std::to_string(paused) + "|" + note;
         for (const Row &row : rows) {
-            key += "|" + row.name + "=" + row.value + (row.dim ? "-" : "") + (row.changed ? "*" : "");
+            key += "|" + row.name + "=" + row.value + (row.dim ? "-" : "") + (row.changed ? "*" : "") + std::to_string(row.chip) + "@" + std::to_string(row.at);
+            for (uint32_t cell : row.bar) {
+                key += "," + std::to_string(cell);
+            }
+        }
+        key += "#" + std::to_string(tabs.size()) + std::to_string(tab) + std::to_string(swatch) + "," + std::to_string(was) + "," + std::to_string(now) + colour;
+        for (const Swatch &one : swatches) {
+            key += "," + std::to_string(one.colour) + (one.reached ? "r" : "") + (one.locked ? "l" : "");
         }
         for (const Hint &hint : hints) {
             key += "|" + hint.button + ":" + hint.what;
@@ -75,7 +99,7 @@ struct Panel {
         // ---- The hints and the note, along the bottom ----
         float low = h - (crt ? 14 * look.u : edge);
         if (!hints.empty()) {
-            const float gap = 3 * recomp::text::kCharWidth * dot, space = recomp::text::kCharWidth * dot * 0.6f, tall = 13 * dot;
+            const float gap = (tabs.empty() ? 3 : 2) * recomp::text::kCharWidth * dot, space = recomp::text::kCharWidth * dot * 0.6f, tall = 13 * dot;
             const auto widthOf = [&](const Hint &hint) { return textWidth(hint.button) + 4 * dot + space + textWidth(hint.what); };
             // (as many lines as they need)
             std::vector<std::vector<const Hint *>> lines(1);
@@ -83,6 +107,9 @@ struct Panel {
             for (const Hint &hint : hints) {
                 const float more = widthOf(hint) + (lines.back().empty() ? 0 : gap);
                 if (!lines.back().empty() && across + more > w - 2 * edge - 12 * dot) {
+                    if (crt && !tabs.empty()) {
+                        break; // (the colour editor's panel leaves room for one line there: the first hints say the most)
+                    }
                     lines.emplace_back();
                     across = 0;
                 }
@@ -130,11 +157,25 @@ struct Panel {
         for (const Row &row : rows) {
             lines += row.line ? 4 * dot : 0;
         }
-        const float tall = pad + 13 * dot + static_cast<float>(rows.size()) * rowTall + lines + (strip ? 14 * dot : 0) + pad;
+        const float swatchTall = swatches.empty() ? 0 : 27 * dot; // (the palette's colours, and the one chosen: two lines)
+        const float tall = pad + swatchTall + 13 * dot + static_cast<float>(rows.size()) * rowTall + lines + (strip ? 14 * dot : 0) + pad;
         const float left = edge, top = crt ? 14 * look.u : edge;
         FillRound(canvas, left, top, across, tall, crt ? 0 : 8 * look.u, look.panel);
         float y = top + pad;
-        text(left + pad, y, look.accent, fit(title, across - 2 * pad));
+        if (tabs.empty()) {
+            text(left + pad, y, look.accent, fit(title, across - 2 * pad));
+        } else {
+            float x = left + pad;
+            for (size_t n = 0; n < tabs.size(); n++) {
+                const bool on = static_cast<int>(n) == tab;
+                const float cell = textWidth(tabs[n]) + 6 * dot;
+                if (on) {
+                    canvas.Fill(std::round(x), y - 1.5f * dot, std::round(cell), 10 * dot, look.accent);
+                }
+                text(x + 3 * dot, y, on ? look.onAccent : look.dim, tabs[n]);
+                x += cell + 2 * dot;
+            }
+        }
         y += 13 * dot;
         const float inkDown = std::round((rowTall - 7 * dot) / 2);
         for (size_t n = 0; n < rows.size(); n++) {
@@ -150,7 +191,24 @@ struct Panel {
             }
             const Color name = on && crt ? look.onAccent : row.dim ? look.dim : look.textColor;
             text(left + pad, y + inkDown, name, row.name);
-            if (!row.value.empty()) {
+            const auto solid = [](uint32_t c) { return Color{static_cast<uint8_t>(c), static_cast<uint8_t>(c >> 8), static_cast<uint8_t>(c >> 16), 255}; };
+            if (row.chip) {
+                canvas.Fill(left + across - pad - 14 * dot, y + inkDown - dot, 14 * dot, 9 * dot, look.line);
+                canvas.Fill(left + across - pad - 13 * dot, y + inkDown, 12 * dot, 7 * dot, solid(row.chip));
+            }
+            if (!row.bar.empty()) {
+                // (the slider: from the names' widest to the values', its place marked in white with black about it)
+                const float x0 = left + pad + 10 * recomp::text::kCharWidth * dot + 3 * dot, x1 = left + across - pad - 3 * recomp::text::kCharWidth * dot - 4 * dot;
+                const float cell = (x1 - x0) / static_cast<float>(row.bar.size()), top0 = y + inkDown + dot / 2, high = 6 * dot;
+                for (size_t c = 0; c < row.bar.size(); c++) {
+                    const float from = std::round(x0 + cell * static_cast<float>(c)), to = std::round(x0 + cell * static_cast<float>(c + 1));
+                    canvas.Fill(from, top0, to - from, high, solid(row.bar[c]));
+                }
+                const float mark = std::round(x0 + std::clamp(row.at, 0.0f, 1.0f) * (x1 - x0 - 2 * dot));
+                canvas.Fill(mark - dot, top0 - 1.5f * dot, 4 * dot, high + 3 * dot, Color{0, 0, 0, 255});
+                canvas.Fill(mark, top0 - dot, 2 * dot, high + 2 * dot, Color{255, 255, 255, 255});
+                text(left + across - pad - textWidth(row.value), y + inkDown, on && crt ? look.onAccent : on ? look.textColor : look.value, row.value);
+            } else if (!row.value.empty()) {
                 const Color ink = on && crt ? look.onAccent : row.dim ? look.dim : row.changed ? changedInk : look.value;
                 const float arrows = 9 * dot, room = across - 2 * pad - textWidth(row.name) - 8 * dot - 2 * arrows;
                 const std::string value = fit(row.value, room);
@@ -162,6 +220,32 @@ struct Panel {
                 }
             }
             y += rowTall;
+            if (static_cast<int>(n) == swatchesAfter && !swatches.empty()) {
+                // The palette's colours: those a change is made to underlined, a locked one with a dot in it, the one chosen framed
+                y += 2 * dot;
+                const float cell = std::floor((across - 2 * pad) / static_cast<float>(swatches.size()));
+                for (size_t c = 0; c < swatches.size(); c++) {
+                    const float x = left + pad + cell * static_cast<float>(c);
+                    if (static_cast<int>(c) == swatch) {
+                        canvas.Fill(x - dot, y - dot, cell + dot, 10 * dot, Color{255, 255, 255, 255});
+                        canvas.Fill(x - dot / 2, y - dot / 2, cell, 9 * dot, Color{0, 0, 0, 255});
+                    }
+                    canvas.Fill(x, y, cell - dot, 8 * dot, solid(swatches[c].colour));
+                    if (swatches[c].locked) {
+                        canvas.Fill(x + (cell - dot) / 2 - 1.5f * dot, y + 2.5f * dot, 3 * dot, 3 * dot, Color{0, 0, 0, 255});
+                        canvas.Fill(x + (cell - dot) / 2 - 0.5f * dot, y + 3.5f * dot, dot, dot, Color{255, 255, 255, 255});
+                    } else if (swatches[c].reached) {
+                        canvas.Fill(x, y + 10 * dot, cell - dot, 1.5f * dot, look.accent);
+                    }
+                }
+                y += 14 * dot;
+                // The one chosen: as the game has it, as it is now, and its number
+                canvas.Fill(left + pad, y, 14 * dot, 8 * dot, solid(was));
+                text(left + pad + 17 * dot, y + dot / 2, look.dim, ">");
+                canvas.Fill(left + pad + 25 * dot, y, 14 * dot, 8 * dot, solid(now));
+                text(left + pad + 44 * dot, y + dot / 2, look.value, colour);
+                y += 11 * dot;
+            }
         }
         if (strip) {
             // (the animation's frames, each as wide as the time it is shown for; what does not fit its width, evenly)

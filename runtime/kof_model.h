@@ -14,6 +14,7 @@
 #pragma once
 
 #include "one_game.h"
+#include "colour_parts.h"
 #include "fight.h"
 #include "model.h"
 
@@ -79,6 +80,18 @@ struct KofModel {
     static constexpr int kOther = 0x100;
     uint32_t otherBits = 0x0C;
     std::vector<int> characters;
+    // The characters' colours: the table (in the program) of the number of each one's first palette in each of its four
+    // colours, a word each; how many characters further on the other version's are (0: by the number as it is); and where
+    // the palettes are in the program ROMs, 32 bytes each from number 0 on
+    uint32_t colourNumbers = 0, palettes = 0;
+    int otherColours = 0;
+    std::vector<const char *> colourNames = {"A", "B", "C", "D"};
+    uint64_t notSecondRows = 0;
+    uint64_t colourRows = 0xFFFF;  // (which of the sixteen are the fighter's: KOF 2002 has everyone's effects in the last eight)
+    uint8_t secondColours = 0x30;  // (player 2's first palette)
+    int count = 0;           // (how many characters: with `characters` empty)
+    // (a fighter in the colours of a version the viewer has not got, by its block: left the game's)
+    bool (*otherVersion)(const Board &b, uint32_t block) = nullptr;
     // The round under way: its phase, not 0 (with player 1 free to act: bit 0 of +F4)
     uint32_t phase = 0;
 };
@@ -234,14 +247,10 @@ namespace kof_model {
         }
         return true;
     }
-    // Whether a frame draws nothing: its picture's pieces (6 bytes each: across, up, and a word with the piece's number,
-    // bit 13 another after it) have nothing in them, or are in the stage's palettes: an effect that only the game's own object for
-    // it gives its colours
-    inline bool Blank(const Board &b, int character, uint32_t frame) {
+    // Each piece of a frame's picture (6 bytes each: across, up, and a word with the piece's number, bit 13 another after
+    // it), given as its bytes by their place in it, until `each` has had enough (false)
+    template <class Each> void Pieces(const Board &b, int character, uint32_t frame, const Each &each) {
         const KofModel &k = TheKofModel();
-        if (!k.pieces.at) {
-            return false;
-        }
         const auto longIn = [&](const KofModel::Place &p, uint32_t at) {
             uint32_t value = 0;
             for (uint32_t n = 0; n < 4; n++) {
@@ -255,15 +264,23 @@ namespace kof_model {
         for (int n = 0; n < 32; n++, picture += 6) {
             const uint32_t piece = longIn(k.pictures, picture + 2) & 0xFFFF;
             const uint32_t at = longIn(k.pieces, pieces + 4 * (piece & (k.pictures.at ? 0x3FF : 0x1FF)));
-            const auto byte = [&](uint32_t n) { return ByteIn(b, k.pieces.bank, k.pieces.smaBank, at + n); };
-            if (!NoTiles(b, byte, !k.pictures.at, k.oldest) && OwnPalette(Which(character) & 0xFF, byte(k.pictures.at ? 0 : 2))) {
-                return false;
-            }
-            if (!(piece & 0x2000)) {
-                return true;
+            if (!each([&](uint32_t m) { return ByteIn(b, k.pieces.bank, k.pieces.smaBank, at + m); }) || !(piece & 0x2000)) {
+                return;
             }
         }
-        return false;
+    }
+    // Whether a frame draws nothing: its picture's pieces have nothing in them, or are in the stage's palettes: an effect
+    // that only the game's own object for it gives its colours
+    inline bool Blank(const Board &b, int character, uint32_t frame) {
+        const KofModel &k = TheKofModel();
+        bool blank = k.pieces.at != 0;
+        if (blank) {
+            Pieces(b, character, frame, [&](const auto &byte) {
+                blank = NoTiles(b, byte, !k.pictures.at, k.oldest) || !OwnPalette(Which(character) & 0xFF, byte(k.pictures.at ? 0 : 2));
+                return blank;
+            });
+        }
+        return blank;
     }
 
     inline uint32_t AnimationAt(const Board &b, int character, int list, int index) {
@@ -417,6 +434,65 @@ namespace kof_model {
         y = Word(b, k.player1 + 0x26) - k.groundLevel;
     }
 } // namespace kof_model
+
+// The characters' colours (runtime/colours.h). A fighter's block has the one it is in at +DA, 0 to 3, and its other version
+// at +1D6; the loader (KOF '98's: 0492C) takes the number of its first palette from the table, puts sixteen in 10 on (player
+// 2: 30 on), and takes off each channel what the stage is tinted by
+inline colours::Description KofColourSets() {
+    colours::Description c;
+    c.sets = TheKofModel().colourNames;
+    c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+        const KofModel &k = TheKofModel();
+        const int which = kof_model::Which(character);
+        const int at = (which & 0xFF) + (which & KofModel::kOther ? k.otherColours : 0);
+        const uint32_t first = kof_model::WordAt(b, k.colourNumbers + 8 * static_cast<uint32_t>(at) + 2 * static_cast<uint32_t>(set));
+        return colours::InProgram(b, k.palettes + 32 * (first + static_cast<uint32_t>(row)), out);
+    };
+    c.loaded = [](const Board &b, int side, int &character, int &set) {
+        const KofModel &k = TheKofModel();
+        const uint32_t at = k.player1 + static_cast<uint32_t>(side) * k.playerSpace;
+        const int number = Word(b, at + 0x70);
+        set = Byte(b, at + 0xDA);
+        if (set > 3 || (k.otherVersion && k.otherVersion(b, at))) {
+            return false;
+        }
+        const std::vector<int> &list = k.characters;
+        if (list.empty()) {
+            character = number;
+            return number >= 0 && number < k.count;
+        }
+        const auto find = [&](int which) { return std::find(list.begin(), list.end(), which); };
+        auto found = Byte(b, at + 0x1D6) ? find(number | KofModel::kOther) : list.end();
+        if (found == list.end()) {
+            found = find(number);
+        }
+        character = static_cast<int>(found - list.begin());
+        return found != list.end();
+    };
+    c.firstPalette[0] = 0x10;
+    c.firstPalette[1] = TheKofModel().secondColours;
+    c.rows = TheKofModel().colourRows;
+    c.notSecond = TheKofModel().notSecondRows; // (of the sixteen, what the game puts something else over for player 2)
+    return c;
+}
+
+// What is the same in all of them; the parts are the game's (Parts, with its own descriptions)
+template <const model::Description &(*Model)()> colours::Description KofColours() {
+    Model(); // (its places)
+    colours::Description c = KofColourSets();
+    c.parts = [](const Board &b, int character) {
+        return colours::PartsOf(Model(), TheKofModel().colourRows, b, character, [](const Board &board, int who, uint32_t frame, colours::Tiles &tiles) {
+            kof_model::Pieces(board, who, frame, [&](const auto &byte) {
+                const uint8_t palette = byte(0);
+                if (palette >= 0x10 && palette < 0x20) {
+                    tiles[palette - 0x10] += byte(2) * byte(3);
+                }
+                return true;
+            });
+        });
+    };
+    return c;
+}
 
 // The hook at the step routine (KofModel::step; the game's start has it, so that the translator sees it)
 inline bool KofModelStep(M68K &c) {

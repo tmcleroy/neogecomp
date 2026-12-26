@@ -123,7 +123,25 @@ public:
         void (*made)(void *of, uint32_t *picture) = nullptr;
         void *of = nullptr;
         std::vector<uint32_t> stage, model; // (stage: the backdrop's colour where no sprite is)
+        std::vector<uint16_t> modelEntry;   // (the model's pixels' palette entries, 0 where it has none)
     } parts;
+    // The player's own colours for some palettes (runtime/colours.h; not state): put in as the picture is drawn, so the
+    // board's palettes, what is saved of them and what an online match compares are the game's own. `game` is what the
+    // game loads the palette with and `own` what is shown for it; while the game fades or flashes the palette, the same is
+    // done to the player's colours (Repaint)
+    struct Recolour {
+        struct Palette {
+            uint8_t palette;
+            uint16_t game[16], own[16];
+        };
+        std::vector<Palette> palettes;
+        // Called as a picture's first line is about to be shown, to put `palettes` right (none: no colours but the game's)
+        void (*ready)(void *of, Recolour &recolour) = nullptr;
+        void *of = nullptr;
+    } recolour;
+    // A palette as the game shows it now (`now`), in the player's colours: false, it is no shade of `game` (another palette
+    // altogether, which stays as it is)
+    static bool Repaint(const uint16_t game[16], const uint16_t own[16], const uint16_t now[16], uint16_t out[16]);
     // A fight on another game's stage (runtime/guest.h; not state). That game's board draws nothing but its stage (`only`):
     // the sprites that are not are left out, the fix layer too. The game's own board draws all but its stage (`behind`):
     // where nothing else is, the picture shows `behind`'s, the wide picture of that board (kWideWidth x kHeight), and over
@@ -230,6 +248,13 @@ private:
     // (a long write is two word writes: the first's time put right when the second comes, as the bus has them)
     int m_lastRegister = -1, m_lastPixel = 0, m_lastWrite = -1, m_lastLine = -1;
 
+    std::vector<uint16_t> m_repainted; // (recolour: the bank shown with the player's colours in it; empty: the board's)
+    bool m_repaintedPalette[0x100] = {}, m_repaintStale = true;
+    uint8_t m_repaintedBank = 0;
+    void MakeRepainted(bool first);
+    uint16_t ShownAt(int index, int pixel) const {
+        return !m_repainted.empty() && m_repaintedPalette[index >> 4] ? m_repainted[static_cast<size_t>(index)] : PaletteAt(s.paletteBank, index, pixel);
+    }
     uint16_t VramAt(uint16_t address, int pixel) const;
     uint16_t PaletteAt(int bank, int index, int pixel) const;
     int LogVram(uint16_t address, int pixel);

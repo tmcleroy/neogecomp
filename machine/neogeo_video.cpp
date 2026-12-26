@@ -6,6 +6,7 @@
 #include "../runtime/state.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 namespace neogecomp {
@@ -223,6 +224,7 @@ void NeoVideo::WritePalette(uint32_t address, uint16_t value, uint16_t mask, int
         m_paletteStamp[bank][index] = m_lineStamp;
     }
     m_coloursKept = false;
+    m_repaintStale = true;
     uint16_t &p = s.palette[bank][index];
     p = static_cast<uint16_t>((p & ~mask) | (value & mask));
 }
@@ -644,9 +646,101 @@ void NeoVideo::Wide(bool on) {
     widePicture.resize(on ? kWideWidth * kHeight : 0);
 }
 
+bool NeoVideo::Repaint(const uint16_t game[16], const uint16_t own[16], const uint16_t now[16], uint16_t out[16]) {
+    // (entry 0 is never seen)
+    if (std::equal(game + 1, game + 16, now + 1)) {
+        std::copy_n(own, 16, out);
+        return true;
+    }
+    // A light or a glow is a few colours the game goes on changing by themselves: those stay the game's, the rest are the
+    // player's (most of the palette has to be there as it is, blacks not counted: many palettes have the same empty places)
+    int same = 0, others = 0;
+    for (int n = 1; n < 16; n++) {
+        same += game[n] == now[n] && (game[n] & 0x7FFF) != 0;
+        others += game[n] != now[n];
+    }
+    if (others <= 4 && same >= 8) {
+        for (int n = 0; n < 16; n++) {
+            out[n] = game[n] == now[n] ? own[n] : now[n];
+        }
+        return true;
+    }
+    // A fade or a flash is one scale for all three of red, green and blue and something added to each: the best such by
+    // least squares, in the colours' 32 levels. Too far from what is shown at any colour, it is not this palette
+    const auto level = [](uint16_t c, int part) { return static_cast<float>(((c >> (8 - 4 * part)) & 15) << 1 | ((c >> (14 - part)) & 1)); };
+    float meanGame[3] = {}, meanNow[3] = {}, both = 0, square = 0;
+    for (int part = 0; part < 3; part++) {
+        for (int n = 1; n < 16; n++) {
+            meanGame[part] += level(game[n], part) / 15;
+            meanNow[part] += level(now[n], part) / 15;
+        }
+        for (int n = 1; n < 16; n++) {
+            const float g = level(game[n], part) - meanGame[part];
+            both += g * (level(now[n], part) - meanNow[part]);
+            square += g * g;
+        }
+    }
+    const float scale = square > 0 ? both / square : 0;
+    constexpr float kFar = 4.5f; // (levels: the game's own steps round each colour down, and stop at black and at white)
+    if (square <= 0 || scale < -0.05f || scale > 1.5f) {
+        return false;
+    }
+    for (int n = 1; n < 16; n++) {
+        for (int part = 0; part < 3; part++) {
+            const float made = std::clamp(meanNow[part] + scale * (level(game[n], part) - meanGame[part]), 0.0f, 31.0f);
+            if (std::abs(made - level(now[n], part)) > kFar) {
+                return false;
+            }
+        }
+    }
+    out[0] = now[0];
+    for (int n = 1; n < 16; n++) {
+        if (own[n] == game[n]) {
+            out[n] = now[n];
+            continue;
+        }
+        int c = now[n] & 0x8000;
+        for (int part = 0; part < 3; part++) {
+            const int v = static_cast<int>(std::clamp(meanNow[part] + scale * (level(own[n], part) - meanGame[part]), 0.0f, 31.0f) + 0.5f);
+            c |= (v >> 1) << (8 - 4 * part) | (v & 1) << (14 - part);
+        }
+        out[n] = static_cast<uint16_t>(c);
+    }
+    return true;
+}
+
+void NeoVideo::MakeRepainted(bool first) {
+    if (first) {
+        if (recolour.ready) {
+            recolour.ready(recolour.of, recolour);
+        } else {
+            recolour.palettes.clear();
+        }
+    } else if (!m_repaintStale && m_repaintedBank == s.paletteBank) {
+        return;
+    }
+    m_repaintStale = false;
+    m_repaintedBank = s.paletteBank;
+    m_coloursKept = false; // (the scene export's copy of the colours too)
+    m_repainted.clear();
+    if (recolour.palettes.empty()) {
+        return;
+    }
+    const uint16_t *pal = s.palette[s.paletteBank];
+    m_repainted.assign(pal, pal + 0x1000);
+    std::memset(m_repaintedPalette, 0, sizeof m_repaintedPalette);
+    for (const Recolour::Palette &p : recolour.palettes) {
+        const size_t at = static_cast<size_t>(p.palette) << 4;
+        m_repaintedPalette[p.palette] = Repaint(p.game, p.own, pal + at, m_repainted.data() + at);
+    }
+}
+
 void NeoVideo::ShowLine(int line, uint32_t *out) {
     const Tables &t = T();
-    const uint16_t *pal = s.palette[s.paletteBank];
+    if (recolour.ready || !m_repainted.empty()) {
+        MakeRepainted(line == kFirstLine);
+    }
+    const uint16_t *pal = m_repainted.empty() ? s.palette[s.paletteBank] : m_repainted.data();
     uint16_t pix[kWidth];
     const uint16_t *buffer = s.lineBuffer[line & 1];
     // (the fix layer's pixels' palette entries, 0 where it has nothing)
@@ -705,7 +799,7 @@ void NeoVideo::ShowLine(int line, uint32_t *out) {
     const uint32_t *colours = s.shadow ? t.shadowed : t.colour;
     if (!m_paletteWrites.empty()) {
         for (int x = 0; x < kWidth; x++) {
-            out[x] = colours[PaletteAt(s.paletteBank, pix[x], 14 + x)];
+            out[x] = colours[ShownAt(pix[x], 14 + x)];
         }
     } else {
         for (int x = 0; x < kWidth; x++) {
@@ -743,7 +837,7 @@ void NeoVideo::ShowLine(int line, uint32_t *out) {
                 continue;
             }
             const int idx = c ? c & 4095 : 4095;
-            dst[i] = colours[m_paletteWrites.empty() ? pal[idx] : PaletteAt(s.paletteBank, idx, 14 + std::clamp(sx, 0, kWidth - 1))];
+            dst[i] = colours[m_paletteWrites.empty() ? pal[idx] : ShownAt(idx, 14 + std::clamp(sx, 0, kWidth - 1))];
         }
     }
     if (stage.only && !widePicture.empty()) {
@@ -753,13 +847,13 @@ void NeoVideo::ShowLine(int line, uint32_t *out) {
         for (int i = 0; i < kWideWidth; i++) {
             const int sx = viewLeft + i;
             const uint16_t c = sx >= kSceneLeft && sx < kSceneRight ? m_stageBuffer[line & 1][sx & 511] : uint16_t{0};
-            dst[i] = c ? colours[m_paletteWrites.empty() ? pal[c & 4095] : PaletteAt(s.paletteBank, c & 4095, 14 + std::clamp(sx, 0, kWidth - 1))] | 0xFF000000u : 0;
+            dst[i] = c ? colours[m_paletteWrites.empty() ? pal[c & 4095] : ShownAt(c & 4095, 14 + std::clamp(sx, 0, kWidth - 1))] | 0xFF000000u : 0;
         }
     }
     if (row >= 0 && row < kHeight && keepShown) {
         sceneFix.resize(static_cast<size_t>(kWidth) * kHeight);
         const bool late = !m_paletteWrites.empty();
-        const auto colourOf = [&](int idx, int x) { return (late ? colours[PaletteAt(s.paletteBank, idx, 14 + x)] : colours[pal[idx]]) | 0xFF000000u; };
+        const auto colourOf = [&](int idx, int x) { return (late ? colours[ShownAt(idx, 14 + x)] : colours[pal[idx]]) | 0xFF000000u; };
         for (int x = 0; x < kWidth; x++) {
             sceneFix[static_cast<size_t>(row) * kWidth + x] = fixIdx[x] ? colourOf(fixIdx[x], x) : 0;
         }
@@ -808,12 +902,16 @@ void NeoVideo::ShowParts(int line) {
     const size_t size = static_cast<size_t>(kWidth) * kHeight;
     const uint32_t *colours = s.shadow ? T().shadowed : T().colour;
     std::vector<uint32_t> *into[2] = {&parts.stage, &parts.model};
+    parts.modelEntry.resize(size);
+    for (int x = 0; x < kWidth; x++) {
+        parts.modelEntry[static_cast<size_t>(line - kFirstLine) * kWidth + x] = m_partBuffer[line & 1][1][x] & 0xFFF;
+    }
     for (int n = 0; n < 2; n++) {
         into[n]->resize(size);
         uint32_t *row = into[n]->data() + static_cast<size_t>(line - kFirstLine) * kWidth;
         for (int x = 0; x < kWidth; x++) {
             const uint16_t c = m_partBuffer[line & 1][n][x];
-            row[x] = c || n == 0 ? colours[PaletteAt(s.paletteBank, c ? c & 0xFFF : 0xFFF, 14 + x)] | 0xFF000000u : 0;
+            row[x] = c || n == 0 ? colours[ShownAt(c ? c & 0xFFF : 0xFFF, 14 + x)] | 0xFF000000u : 0;
         }
     }
 }
@@ -865,6 +963,7 @@ void NeoVideo::Serialize(Archive &ar) {
     if (!ar.Saving()) {
         m_writes.clear();
         m_paletteWrites.clear();
+        m_repaintStale = true;
         m_lineStamp++;
         m_lastRegister = m_lastWrite = m_lastLine = -1;
     }

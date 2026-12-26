@@ -11,6 +11,7 @@
 #pragma once
 
 #include "one_game.h"
+#include "colour_parts.h"
 #include "fight.h"
 #include "model.h"
 
@@ -138,6 +139,25 @@ namespace engine {
         const uint32_t n = static_cast<uint32_t>(list * 256 + index);
         return n < Animations(b, character).size() ? 0x80000000u | n << 8 : 0;
     }
+    // A frame's tiles by palette, for the colour editor (colour_parts.h): a picture is a word for how many sprites it has,
+    // and for each five words (the second its columns and the third its rows) and its tiles, two words each, the second
+    // one's high byte the palette (004876). `list`: where the character's pictures are, a long each, in its bank
+    inline void CountTiles(const Board &b, uint32_t bank, uint32_t list, uint32_t number, colours::Tiles &tiles) {
+        const auto in = [&](uint32_t at) { return bank + (at & 0xFFFFF); };
+        const auto longAt = [&](uint32_t at) { return RomWord(b, in(at)) << 16 | RomWord(b, in(at + 2)); };
+        uint32_t at = longAt(longAt(list) + 4 * number);
+        for (uint32_t sprites = std::min(RomWord(b, in(at)), 32u), next = at + 2; sprites; sprites--) {
+            const uint32_t count = std::min(RomWord(b, in(next + 2)) * RomWord(b, in(next + 4)), 0x400u);
+            for (uint32_t n = 0; n < count; n++) {
+                const uint32_t row = RomWord(b, in(next + 12 + 4 * n)) >> 8;
+                if (row < colours::kRows && RomWord(b, in(next + 10 + 4 * n))) {
+                    tiles[row]++;
+                }
+            }
+            next += 10 + 4 * count;
+        }
+    }
+
     inline int FrameTime(const Board &b, int character, uint32_t frame) {
         return PictureOf(b, character, frame).time;
     }

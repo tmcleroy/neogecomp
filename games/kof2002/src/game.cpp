@@ -74,6 +74,16 @@ namespace {
             k.stage = 0x10A79A;
             k.own = {{0x10, 0x2F}, {0xE0, 0xEF}}; // (its own, and the effects'; the stages' are from 30 on)
             k.neither = {0x20, 0xF4, 0xF5}; // (the second player's, and the faces by the life bars)
+            k.colourNumbers = 0x0B18AA;
+            k.palettes = 0x486B62;
+            k.count = 41;
+            k.colourRows = 0x00FF;
+            k.secondColours = 0x20;
+            // (the Orochi versions of Yashiro, Shermie and Chris: 02093C)
+            k.otherVersion = [](const Board &b, uint32_t at) {
+                const int number = fight::Word(b, at + 0x70);
+                return number >= 0x1B && number <= 0x1D && (fight::Byte(b, at + 0x11D) & 0x10);
+            };
             k.phase = kPhase;
             model::Description m = fight::KofDescription(k);
             m.characters = {"Kyo Kusanagi", "Benimaru Nikaido", "Goro Daimon", "Terry Bogard", "Andy Bogard", "Joe Higashi",
@@ -191,6 +201,8 @@ namespace {
             }
         };
         f.model = &Model();
+        static const colours::Description colours = fight::KofColours<Model>();
+        f.colours = &colours;
         static const guest::Stages stages = fight::KofStages({0x30, 0x9F, {{0x23, 0x28}, {0x2A, 0x2B}, {0x2E, 0x2E}, {0x30, 0x30}, {0x33, 0x35}, {0x37, 0x3A}, {0x3C, 0x40}}});
         f.stages = &stages;
         return f;

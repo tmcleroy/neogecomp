@@ -96,7 +96,7 @@ file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/all_games.inc CONTENT "${ALL
 
 # (runtime/fight.cpp: fighting games; runtime/beat.cpp: beat-'em-ups; runtime/shmup.cpp: shoot-'em-ups; runtime/runngun.cpp: run-and-guns; runtime/sports.cpp: arcade sports)
 add_library(neogecomp_common_objects OBJECT runtime/features.cpp runtime/board_settings.cpp runtime/fight.cpp
-    runtime/beat.cpp runtime/shmup.cpp runtime/runngun.cpp runtime/sports.cpp runtime/model.cpp runtime/guest.cpp
+    runtime/beat.cpp runtime/shmup.cpp runtime/runngun.cpp runtime/sports.cpp runtime/model.cpp runtime/colours.cpp runtime/colour_editor.cpp runtime/guest.cpp
             recomp-common/settings.cpp recomp-common/menu.cpp)
 target_link_libraries(neogecomp_common_objects PRIVATE neogecomp_machine_objects)
 
@@ -324,6 +324,9 @@ add_executable(user-cheats-test EXCLUDE_FROM_ALL tests/user_cheats_test.cpp port
 # The Run-ahead row's settings kept by name (tests/run_ahead_settings_test.cpp): built only when asked for
 add_executable(run-ahead-settings-test EXCLUDE_FROM_ALL tests/run_ahead_settings_test.cpp)
 target_link_libraries(run-ahead-settings-test ${P}game ${P}machine ${P}gen ${P}game_config)
+# The player's own colours on made-up palettes and files (tests/colours_test.cpp): built only when asked for
+add_executable(colours-test EXCLUDE_FROM_ALL tests/colours_test.cpp)
+target_link_libraries(colours-test ${P}game ${P}machine ${P}gen ${P}game_config)
 
 if(SDL3_FOUND)
 # Spectating checked in one process, a host, a guest and viewers over loopback, on a made-up game (tests/netplay_watch_test.cpp):

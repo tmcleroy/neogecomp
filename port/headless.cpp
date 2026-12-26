@@ -7,6 +7,8 @@
 //   --cpu interpreter|blocks|native|check   how the 68000 is run (native: its translated code where there is some)
 //   --z80 interpreter|native           how the Z80 is run (native, the default: its translated code where it matches)
 //   --shot FRAME:file.png              the picture after that frame
+//   --panel-shot FRAME:file.png        ... with the model viewer's or colour editor's panel over it, as in a window 1280
+//                                      wide (--panel-shot-crt: as on an arcade monitor)
 //   --press FRAME:COUNT:P1:P2:SYSTEM   controls held for COUNT frames from FRAME (hex bits: machine/inputs.h)
 //   --hash-log FILE                    each frame's state hash, a line a frame
 //   --wav FILE                         the sound, stereo 16-bit
@@ -23,8 +25,14 @@
 //   --match CHARACTER:STAGE:FILE       in a fighting game, after --training: player 1 made that character and the match
 //                                      put on that stage (their numbers in the model viewer's lists), run on until the
 //                                      fighters may move, its state saved to FILE, "match: FRAME of STAGES" said, and quit
+//   --match-button N[:PRESSES]         the button both sides are chosen with there (0 to 3; A unless said; 03: A and
+//                                      D together), a set of colours;
+//                                      A for so many presses first, through the menus before the characters, and
+//                                      every other one after, for a menu that takes nothing else
 //   --features                         the game's own features run (with their defaults)
 //   --aes                              the home console (needs an AES BIOS)
+//   --backup FILE                      the board's battery RAM (eeprom.bin): read and written as --card's file is
+//   --region japan|usa|europe          the country the board is for (default: the BIOS's own; or --feature region=1..3)
 //   --card FILE                        its memory card: read from the file if it is there, and written to it at the end
 //   --training                         as Start in Training: the game's first command begun (a training session) and
 //                                      the board run to its select screen with the controls the game gives (--features)
@@ -56,6 +64,7 @@
 #include "../runtime/game.h"
 #include "../runtime/guest.h"
 #include "../runtime/model.h"
+#include "../runtime/model_panel.h"
 #include "../runtime/romset.h"
 #include "../runtime/state.h"
 #include "png_write.h"
@@ -76,20 +85,21 @@
 using namespace neogecomp;
 
 int main(int argc, char **argv) {
-    std::string cardPath, configPath, romFolder = "rom", cpuMode = "native", z80Mode = "native", hashLog, entriesPath, wavPath, loadState;
+    std::string cardPath, backupPath, configPath, romFolder = "rom", cpuMode = "native", z80Mode = "native", hashLog, entriesPath, wavPath, loadState;
     std::string z80EntriesPath, stateLog;
     std::map<uint64_t, std::string> z80Dumps;
     uint64_t frames = 600, lateCount = 0;
     int cpuSpeed = 1;
     std::vector<std::pair<uint64_t, int>> commands;
     bool features = false, noOverlay = false, aesMode = false;
+    int region = 0; // (NeoGeo::Region)
     std::string programPath, biosPath, setFolder, ramLogPath, boxLogPath, z80LogPath;
     uint64_t ramFrom = 0, ramTo = 0, boxFrom = 0, boxTo = 0, z80From = 0, z80To = 0;
     bool training = false, begin = false;
     int onlySong = -1;
     uint32_t autoSeed = 0;
     std::vector<std::pair<std::string, int>> setFeatures;
-    std::map<uint64_t, std::string> shots, splits, dumps, videoDumps, saveStates, given;
+    std::map<uint64_t, std::string> shots, panelShots[2], splits, dumps, videoDumps, saveStates, given;
     struct Press {
         uint64_t from, count;
         uint32_t p1, p2, system;
@@ -101,7 +111,8 @@ int main(int argc, char **argv) {
         std::string bytes;
     };
     std::vector<Poke> pokes;
-    int matchCharacter = 0, matchStage = 0;
+    int matchCharacter = 0, matchStage = 0, matchFirst = 0;
+    uint32_t matchButtons = kInButton1;
     std::string matchFile, stageName;
     bool stageCheck = false;
     for (int i = 1; i < argc; i++) {
@@ -182,6 +193,8 @@ int main(int argc, char **argv) {
             stateLog = next();
         } else if (a == "--shot") {
             frameAnd(shots);
+        } else if (a == "--panel-shot" || a == "--panel-shot-crt") {
+            frameAnd(panelShots[a == "--panel-shot-crt"]);
         } else if (a == "--split") { // (FRAME:FOLDER: the scene export at a frame, port/scene_split.h; told of on stdout)
             frameAnd(splits);
         } else if (a == "--dump") {
@@ -208,6 +221,15 @@ int main(int argc, char **argv) {
             cardPath = next();
         } else if (a == "--aes") {
             aesMode = true;
+        } else if (a == "--backup") {
+            backupPath = next();
+        } else if (a == "--region") {
+            const std::string v = next();
+            region = v == "japan" ? 1 : v == "usa" ? 2 : v == "europe" ? 3 : 0;
+            if (!region) {
+                fprintf(stderr, "--region japan|usa|europe\n");
+                return 2;
+            }
         } else if (a == "--match") {
             const std::string v = next();
             char file[1024] = {};
@@ -217,6 +239,13 @@ int main(int argc, char **argv) {
             }
             matchFile = file;
             training = features = true;
+        } else if (a == "--match-button") {
+            const std::string v = next();
+            matchButtons = 0;
+            for (size_t n = 0; n < v.size() && v[n] >= '0' && v[n] <= '3'; n++) {
+                matchButtons |= static_cast<uint32_t>(kInButton1) << (v[n] - '0');
+            }
+            matchFirst = v.find(':') == std::string::npos ? 0 : atoi(v.substr(v.find(':') + 1).c_str());
         } else if (a == "--features") {
             features = true;
         } else if (a == "--feature") {
@@ -298,6 +327,13 @@ int main(int argc, char **argv) {
         if (name == "system_mode" && val == 1) {
             aesMode = true;
         }
+        if (name == "region" && val >= 0 && val <= 3) {
+            region = val;
+        }
+    }
+    if (region) {
+        board->region = static_cast<NeoGeo::Region>(region);
+        board->Reset();
     }
     if (aesMode) {
         if (!board->HasAesBios()) {
@@ -306,6 +342,9 @@ int main(int argc, char **argv) {
         }
         board->aes = true;
         board->Reset();
+    }
+    if (std::vector<uint8_t> data; !backupPath.empty() && ReadWholeFile(backupPath, data) && data.size() == board->backup.size()) {
+        board->backup = data;
     }
     if (std::vector<uint8_t> data; !cardPath.empty() && ReadWholeFile(cardPath, data) && data.size() == board->card.size()) {
         board->card = data;
@@ -530,7 +569,13 @@ int main(int argc, char **argv) {
                     printf("match: %llu of %d\n", static_cast<unsigned long long>(f), model::StageCount());
                     saveStates[f + 1] = matchFile;
                 }
-                board->inputs[0] |= model::Presses(f);
+                const uint32_t pressed = model::Presses(f);
+                static int presses = 0;
+                static bool before = false;
+                const bool now = (pressed & kInButton1) != 0;
+                presses += now && !before;
+                before = now;
+                board->inputs[0] |= now && presses > matchFirst && (presses - matchFirst) % 2 ? (pressed & ~static_cast<uint32_t>(kInButton1)) | matchButtons : pressed;
             }
         }
         for (const Poke &p : pokes) {
@@ -572,6 +617,23 @@ int main(int argc, char **argv) {
             const auto &wide = board->video.widePicture;
             WritePng(it->second.c_str(), wide.empty() ? picture.data() : wide.data(),
                      wide.empty() ? NeoVideo::kWidth : NeoVideo::kWideWidth, NeoVideo::kHeight);
+        }
+        for (int crt = 0; crt < 2; crt++) {
+            const auto it = panelShots[crt].find(done);
+            if (it == panelShots[crt].end()) {
+                continue;
+            }
+            // (the picture as a window 1280 wide has it, or as a television its own size, the panel over it)
+            const int times = crt ? 1 : 4, w = NeoVideo::kWidth * times, h = NeoVideo::kHeight * times;
+            board->Picture(picture.data());
+            std::vector<uint32_t> large(static_cast<size_t>(w) * h);
+            for (size_t n = 0; n < large.size(); n++) {
+                large[n] = picture[n / w / times * NeoVideo::kWidth + n % w / times];
+            }
+            if (ThisGame().panel && ThisGame().panel().Any()) {
+                ThisGame().panel().Draw(large.data(), w, h, crt != 0);
+            }
+            WritePng(it->second.c_str(), large.data(), w, h);
         }
         if (!splits.empty()) {
             static port::SceneSplit split;
@@ -806,6 +868,12 @@ int main(int argc, char **argv) {
         }
     }
     // (--card's file: the memory card as the run leaves it)
+    if (!backupPath.empty()) {
+        if (FILE *f = OpenFile(backupPath, "wb")) {
+            fwrite(board->backup.data(), 1, board->backup.size(), f);
+            fclose(f);
+        }
+    }
     if (!cardPath.empty()) {
         if (FILE *f = OpenFile(cardPath, "wb")) {
             fwrite(board->card.data(), 1, board->card.size(), f);

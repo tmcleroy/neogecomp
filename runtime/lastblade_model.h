@@ -14,6 +14,7 @@
 #pragma once
 
 #include "one_game.h"
+#include "colour_parts.h"
 #include "fight.h"
 #include "model.h"
 
@@ -106,11 +107,9 @@ namespace engine {
     // there for where its list is and a word for how many it has; the list has a long for each, all counted from the
     // pictures' first byte. A picture: a byte of its palette and one of its shape, its columns and its rows, two bytes of where
     // it is drawn, and its tiles (shape 3: a long each, and tile 0 by itself is nothing)
-    inline bool Seen(const Board &b, int character, uint32_t number) {
+    // (`part`: called with each part's picture, a function of its bytes; until it says false)
+    template <class Part> void Parts(const Board &b, int character, uint32_t number, const Part &part) {
         const Places &p = At();
-        if (number >= kNothing || !p.pictures) {
-            return number < kNothing;
-        }
         const auto word = [&](uint32_t bank, uint32_t at) {
             at = 0x100000 * (bank + 1) + (at & 0xFFFFF);
             return static_cast<uint32_t>(b.program[at]) << 8 | b.program[at + 1];
@@ -119,13 +118,13 @@ namespace engine {
         const uint32_t who = static_cast<uint32_t>(character), made = RomLong(b, p.made + 4 * who);
         const uint32_t own = place(p.pictures + 2 + 4u * RomByte(b, p.picturesOf + who)), list = place(own);
         number += character == p.another ? p.further : 0;
-        for (int part = 0; part < 6; part++) {
+        for (int n = 0; n < 6; n++) {
             const uint32_t at = made + 8 * number, from = word(3, at), next = word(3, at + 6);
             const uint32_t drawn = from & 0x1000 ? number - (from & 0xFFF) : number + (from & 0xFFF);
             if (drawn < word(1, own + 4)) {
                 const uint32_t picture = place(list + 4 * drawn);
-                if ((word(1, picture) & 0xFF) != 3 || word(1, picture + 2) != 0x0101 || word(1, picture + 6) || word(1, picture + 8)) {
-                    return true;
+                if (!part([&](uint32_t offset) { return word(1, picture + offset); })) {
+                    return;
                 }
             }
             if (next < 0x8000) {
@@ -133,7 +132,17 @@ namespace engine {
             }
             number = next & 0xFFF;
         }
-        return false;
+    }
+    inline bool Seen(const Board &b, int character, uint32_t number) {
+        if (number >= kNothing || !At().pictures) {
+            return number < kNothing;
+        }
+        bool seen = false;
+        Parts(b, character, number, [&](const auto &word) {
+            seen = (word(0) & 0xFF) != 3 || word(2) != 0x0101 || word(6) || word(8);
+            return !seen;
+        });
+        return seen;
     }
 
     // An action's pictures (none: it is not one)
@@ -219,6 +228,21 @@ namespace engine {
     }
     inline uint32_t NextFrame(const Board &b, int character, uint32_t frame) {
         return (frame & 0xFF) + 1 < Action(b, character, ActionOf(frame)).size() ? frame + 1 : 0;
+    }
+
+    // A frame's tiles by palette, for the colour editor (colour_parts.h)
+    inline void CountTiles(const Board &b, int character, uint32_t frame, colours::Tiles &tiles) {
+        const uint32_t number = PictureOf(b, character, frame).number;
+        if (number < kNothing && At().pictures) {
+            Parts(b, character, number, [&](const auto &word) {
+                // (player 1's: from 60 on)
+                const uint32_t row = (word(0) >> 8) - 0x60;
+                if (row < colours::kRows) {
+                    tiles[row] += static_cast<int>((word(2) >> 8) * (word(2) & 0xFF));
+                }
+                return true;
+            });
+        }
     }
 
     // The game's own pause, the picture put where it draws the fighter from

@@ -65,6 +65,10 @@ namespace {
                 k.characters.push_back(n | fight::KofModel::kOther);
             }
             k.own = {{0x10, 0x2F}, {0xFA, 0xFA, 30}}; // (Orochi's own)
+            k.colourNames = {"A", "D", "3", "4"}; // (no button of the select screen's gives the last two)
+            k.colourNumbers = 0x00483E;
+            k.palettes = 0x3CFFF0;
+            k.otherColours = 0x0B;
             k.phase = kPhase;
             model::Description m = fight::KofDescription(k);
             m.press = PressFrames(m.press);
@@ -165,6 +169,8 @@ namespace {
             }
         };
         f.model = &Model();
+        static const colours::Description colours = fight::KofColours<Model>();
+        f.colours = &colours;
         static const guest::Stages stages = fight::KofStages({0x90, 0xEF, {{0x30, 0x36}, {0x40, 0x4B}}});
         f.stages = &stages;
         return f;

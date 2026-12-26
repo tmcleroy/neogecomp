@@ -86,4 +86,50 @@ const model::Description &Model() {
     return d;
 }
 
+// The characters' colours: a list each (its number at 1FA32, the lists' longs at the program's second bank's first long): how
+// many palettes, and for each its place in the sixteen, 10 more a colour, and fifteen colours of 5 bits a channel, which
+// the loader (006E08) turns into the board's by the table at 936DC. They go to 50 on for player 1 and 60 on for player 2.
+const colours::Description &Colours() {
+    static const colours::Description d = [] {
+        static constexpr uint32_t kLists = 0x01FA32, kWords = 0x0936DC, kBlocks[2] = {0x102F56, 0x102D8A};
+        colours::Description c;
+        c.sets = {"A", "B", "C", "D"};
+        c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+            const uint32_t number = engine::RomWord(b, kLists + 2 * static_cast<uint32_t>(character));
+            uint32_t at = engine::RomPlace(b, engine::RomPlace(b, kTables) + 4 * number);
+            const uint32_t count = engine::RomWord(b, at), wanted = static_cast<uint32_t>(16 * set + row);
+            at += 2;
+            for (uint32_t n = 0; n < count; n++, at += 32) {
+                if (engine::RomWord(b, at) == wanted) {
+                    out[0] = 0;
+                    for (uint32_t i = 1; i < 16; i++) {
+                        // (its index is signed: the upper half is before the table)
+                        const auto place = static_cast<int16_t>(2 * engine::RomWord(b, at + 2 * i));
+                        out[i] = static_cast<uint16_t>(engine::RomWord(b, kWords + static_cast<uint32_t>(place)));
+                    }
+                    return true;
+                }
+            }
+            return false;
+        };
+        c.loaded = [](const Board &b, int side, int &character, int &set) {
+            character = Word(b, kBlocks[side] + 0xB2);
+            set = Word(b, kBlocks[side] + 0xB4);
+            return character >= 0 && character < static_cast<int>(Model().characters.size()) && set >= 0 && set < 4;
+        };
+        c.firstPalette[0] = 0x50;
+        c.firstPalette[1] = 0x60;
+        c.rows = 0x7FFF; // (the last is the face by the bar)
+        c.parts = [](const Board &b, int character) {
+            return colours::PartsOf(Model(), Colours().rows, b, character, [](const Board &board, int who, uint32_t frame, colours::Tiles &tiles) {
+                const uint32_t numbers = kNumbers + 8 * static_cast<uint32_t>(who);
+                engine::CountTiles(board, 0x100000 * (engine::RomWord(board, numbers + 2) + 1), 4 * engine::RomWord(board, numbers + 4),
+                                   engine::PictureOf(board, who, frame).number, tiles);
+            });
+        };
+        return c;
+    }();
+    return d;
+}
+
 } // namespace neogecomp::matrim

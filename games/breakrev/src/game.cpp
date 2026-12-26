@@ -219,6 +219,7 @@ namespace {
             }
         };
         f.model = &breakrev::Model();
+        f.colours = &breakrev::Colours();
         static const guest::Stages stages = [] {
             guest::Stages s = breakers::TheStages();
             s.tunes = {0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x37};

@@ -444,6 +444,24 @@ by hand:
   launcher pointed at it (the maintainer's setup: their own notes say where). Release builds are
   [RELEASING.md](RELEASING.md)'s.
 
+## The colour editor's facts
+
+The editor (`runtime/colour_editor.h`) comes with the model viewer once the facts give a `colours::Description`
+(`Facts::colours`, `runtime/colours.h`; `Colours()` in `games/garou/src/model_facts.cpp`): where each character's sets are in the
+program (`palette`, one at a time), which set each side has loaded now (where the game's loader notes it), the board's palettes they
+go in, and the character's parts. The ROM's sets have to be what is in the board's palettes, colour for colour (`--dump-video`),
+or a shade of it (KOF's engine tints them by the stage): a palette the game puts something else in is left out of `rows`. If the
+program has none of the board's palettes as they are, the loader makes them from something else (`games/matrim/src/model_facts.cpp`:
+5 bits a channel, through a table).
+
+The parts come from `colours::PartsOf` (`runtime/colour_parts.h`), given how many tiles of each palette an animation's frame has, which
+the picture's own data says: each palette is then shown by the animation that has the most of it.
+
+`tools/check_colours.sh ROMS HEADLESS CHARACTERS` must say ok for every character and both sides: it puts each in a match with each
+button and compares the set the facts say with the board. A menu may need more presses of A before the characters (`FIRST=1`), and a
+button may not be its set's place (`"0 3=1"`: the fourth button gives the second set). The colours are only drawn, so a run's
+`--hash-log` is the same with files in `palettes/` and without.
+
 ## The model viewer's facts
 
 A fighting game gets the viewer from a `model::Description` (`runtime/model.h`), given to the training mode's facts as

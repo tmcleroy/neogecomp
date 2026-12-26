@@ -283,6 +283,7 @@ namespace {
         // (Start training: its How to play, then the character select, frames after both players joined, nothing pressed)
         f.selectAfterJoin = 2740;
         f.model = &garou::Model(); // (model_facts.cpp)
+        f.colours = &garou::Colours();
         f.stages = &TheStages();
         // (the player select: the byte at 100026 has a bit for each side that has chosen, 1 for player 1 and 2 for player 2)
         f.selectClock = 0x103216;

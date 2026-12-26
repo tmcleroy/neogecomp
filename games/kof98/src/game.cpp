@@ -62,10 +62,15 @@ namespace {
             for (int n = 0; n < 38; n++) {
                 k.characters.push_back(n);
             }
-            k.otherBits = 0x0D; // (02F47E)
             for (int n : {21, 22, 23}) {
                 k.characters.push_back(n | fight::KofModel::kOther);
             }
+            k.notSecondRows = 1u << 7;
+            k.colourNumbers = 0x004A1A;
+            k.palettes = 0x3D77F0;
+            k.otherColours = 0x11;
+            // (Rugal's: 00495A)
+            k.otherVersion = [](const Board &b, uint32_t at) { return fight::Word(b, at + 0x70) == 0x24 && fight::Byte(b, at + 0x1D6); };
             k.phase = kPhase;
             model::Description m = fight::KofDescription(k);
             m.characters = {"Kyo Kusanagi", "Benimaru Nikaido", "Goro Daimon", "Terry Bogard", "Andy Bogard", "Joe Higashi",
@@ -178,6 +183,8 @@ namespace {
             }
         };
         f.model = &Model();
+        static const colours::Description colours = fight::KofColours<Model>();
+        f.colours = &colours;
         static const guest::Stages stages = fight::KofStages({0x90, 0xEF, {{0x30, 0x48}, {0x51, 0x55}}});
         f.stages = &stages;
         return f;

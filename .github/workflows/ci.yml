@@ -101,6 +101,8 @@ jobs:
         run: ninja -C build/games auto-ahead-test && build/games/auto-ahead-test
       - name: The Run-ahead row's settings, kept by name (no game data)
         run: ninja -C build/games run-ahead-settings-test && build/games/run-ahead-settings-test
+      - name: The player's own colours, on made-up ones (no game data)
+        run: ninja -C build/games colours-test && build/games/colours-test
       - name: MAME's and FinalBurn Neo's cheat files, on made-up ones (no game data)
         run: ninja -C build/games user-cheats-test && build/games/user-cheats-test
       - name: Spectating, a host, a guest and viewers over loopback on a made-up game (no game data)
@@ -145,5 +147,7 @@ jobs:
         run: ninja -C build/games auto-ahead-test && build/games/auto-ahead-test.exe
       - name: The Run-ahead row's settings, kept by name (no game data)
         run: ninja -C build/games run-ahead-settings-test && build/games/run-ahead-settings-test.exe
+      - name: The player's own colours, on made-up ones (no game data)
+        run: ninja -C build/games colours-test && build/games/colours-test.exe
       - name: MAME's and FinalBurn Neo's cheat files, on made-up ones (no game data)
         run: ninja -C build/games user-cheats-test && build/games/user-cheats-test.exe

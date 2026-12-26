@@ -67,4 +67,32 @@ const model::Description &Model() {
     return d;
 }
 
+// The characters' colours: 56 palettes a set (0337A8), six sets a character, one after another from AAC00 on, by the numbers
+// 0101DC draws the characters by (101BC, a byte each); player 1's go to 60 on and player 2's to 98 on. A match has each
+// side's at 10E35C: its style, and three more with D (or against the same colours: 076B2C).
+const colours::Description &Colours() {
+    static const colours::Description d = [] {
+        constexpr uint32_t kPalettes = 0xAAC00, kNumbers = 0x101BC, kCharacter = 0x10E354, kColour = 0x10E35C;
+        colours::Description c;
+        c.sets = {"Power", "Speed", "EX", "Power 2", "Speed 2", "EX 2"};
+        c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+            const uint32_t number = b.program[kNumbers + static_cast<uint32_t>(character)];
+            return colours::InProgram(b, kPalettes + 32 * (56 * (6 * number + static_cast<uint32_t>(set)) + static_cast<uint32_t>(row)), out);
+        };
+        c.loaded = [](const Board &b, int side, int &character, int &set) {
+            character = fight::Word(b, kCharacter + 2 * static_cast<uint32_t>(side));
+            set = fight::Byte(b, kColour + static_cast<uint32_t>(side)) & 7;
+            return character >= 0 && character < static_cast<int>(Model().characters.size()) && set < 6;
+        };
+        c.firstPalette[0] = 0x60;
+        c.firstPalette[1] = 0x98;
+        c.rows = (uint64_t{1} << 56) - 1;
+        c.parts = [](const Board &b, int character) {
+            return colours::PartsOf(Model(), Colours().rows, b, character, lastblade::engine::CountTiles);
+        };
+        return c;
+    }();
+    return d;
+}
+
 } // namespace neogecomp::lastbld2

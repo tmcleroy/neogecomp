@@ -246,6 +246,33 @@ namespace {
         return d;
     }
 
+    // The characters' colours: 32 palettes a set, 32 bytes each from D4000 on, told by number: each character's four are
+    // words at 24FA (0246A loads player 1's to 80 on, 0249C player 2's to A0 on), by the button's number at 10832A
+    const colours::Description &Colours() {
+        static const colours::Description d = [] {
+            constexpr uint32_t kPalettes = 0xD4000, kSets = 0x0024FA, kColour = 0x10832A;
+            colours::Description c;
+            c.sets = {"A", "B", "C", "D"};
+            c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+                const uint32_t first = fight::samsho_model::RomWord(b, kSets + 8 * static_cast<uint32_t>(character) + 2 * static_cast<uint32_t>(set));
+                return colours::InProgram(b, kPalettes + 32 * (first + static_cast<uint32_t>(row)), out);
+            };
+            c.loaded = [](const Board &b, int side, int &character, int &set) {
+                character = fight::Byte(b, kCharacters + static_cast<uint32_t>(side));
+                set = fight::Byte(b, kColour + static_cast<uint32_t>(side));
+                return character < static_cast<int>(Model().characters.size()) && set < 4;
+            };
+            c.firstPalette[0] = 0x80;
+            c.firstPalette[1] = 0xA0;
+            c.rows = 0xFFFFFFFF;
+            c.parts = [](const Board &b, int character) {
+                return colours::PartsOf(Model(), Colours().rows, b, character, fight::samsho_model::CountTiles);
+            };
+            return c;
+        }();
+        return d;
+    }
+
     fight::Facts Facts() {
         fight::Facts f;
         // (its How to play, then the character select, shown 2436 frames after both players joined, nothing pressed)
@@ -365,6 +392,7 @@ namespace {
             }
         };
         f.model = &Model();
+        f.colours = &Colours();
         static const guest::Stages stages = [] {
             guest::Stages s = fight::SamshoStages<kBlocks, kCameraLeft, kCameraY, kZoomX>();
             s.tunes = {0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x41, 0x42, 0x43};

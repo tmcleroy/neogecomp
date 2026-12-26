@@ -66,9 +66,12 @@ namespace {
     }
 
     // The game is for Japan, the USA or Europe by the BIOS's country, and dims its picture and drops its Japanese in Europe, which
-    // the BIOS here says: the USA's, as bright as Japan's
+    // the BIOS here says: the USA's, as bright as Japan's, unless the player chose a country (Region)
     bool SetUp(M68K &c) {
-        SetByte(static_cast<Board &>(c.bus), kCountry, 1);
+        Board &b = static_cast<Board &>(c.bus);
+        if (b.region == Board::Region::Bios) {
+            SetByte(b, kCountry, 1);
+        }
         return false;
     }
     // The first map shows only the first stage: the one asked for in its place
