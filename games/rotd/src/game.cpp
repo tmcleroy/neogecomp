@@ -179,6 +179,7 @@ namespace {
             }
         };
         f.model = &rotd::Model();
+        f.colours = &rotd::Colours();
         static const guest::Stages stages = [] {
             guest::Stages t = fight::NoiseStages<0x106B98, 0x106BA4, 0x1023E8, 0x102270>();
             // (between the walls of most of its stages, 128 and 512, the camera has only 64 pixels to go, though all 640 are drawn:

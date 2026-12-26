@@ -12,6 +12,7 @@
 // sound's word, and what else is done, whose length is in a table at 109B4.
 #pragma once
 
+#include "../../../runtime/colour_parts.h"
 #include "../../../runtime/fight.h"
 #include "../../../runtime/kof_model.h"
 #include "../../../runtime/model.h"
@@ -299,7 +300,7 @@ inline const model::Description &Model(uint32_t (*fighter)(const Board &b, int p
                 for (uint32_t side = 0; side < 2; side++) {
                     const uint8_t whose = static_cast<uint8_t>(side == 0 ? character : character ? 0 : 1);
                     for (uint32_t n = 0; n < 3 && Byte(b, at + 3 * side + 2) != 0xFF; n++) {
-                        SetByte(b, at + 3 * side + n, whose);
+                        SetByte(b, at + 3 * side + n, static_cast<uint8_t>((Byte(b, at + 3 * side + n) & 0xC0) | whose)); // (the colour's bits kept)
                     }
                 }
             }
@@ -327,6 +328,43 @@ inline const model::Description &Model(uint32_t (*fighter)(const Board &b, int p
             y = 239 + Word(b, kCameraUp) - Word(b, at + 0x28) - (Word(b, at + 0x2C) >> 1);
         };
         return m;
+    }();
+    return d;
+}
+
+// The characters' colours: sixteen palettes a set, four sets a character, one after another from 102000 on. Each side's three
+// are all loaded: 10, 20 and 30 on for player 1's, 40, 50 and 60 on for player 2's
+inline const colours::Description &Colours() {
+    static const colours::Description d = [] {
+        constexpr uint32_t kFirst = 0x102000;
+        colours::Description c;
+        c.sets = {"A", "B", "C", "D"};
+        c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+            return colours::InProgram(b, kFirst + 32 * static_cast<uint32_t>(16 * (4 * character + set) + row), out);
+        };
+        c.who = [](const Board &b, int side, int place, int &character) {
+            character = Byte(b, kTeamOrder + static_cast<uint32_t>(3 * side + place)) & 0x3F; // (the other two bits: the colour)
+            return character < static_cast<int>(Model(g_fighter).characters.size());
+        };
+        c.places = 3;
+        c.placeSize = 0x10;
+        c.firstPalette[0] = 0x10;
+        c.firstPalette[1] = 0x40;
+        c.parts = [](const Board &b, int character) {
+            return colours::PartsOf(Model(g_fighter), 0xFFFF, b, character, [](const Board &board, int who, uint32_t frame, colours::Tiles &tiles) {
+                uint32_t picture = RecordAt(board, who, frame) + 6;
+                for (int n = 0; n < 3; n++, picture += 4) {
+                    const uint32_t piece = PieceAt(board, who, RomWord(board, picture)), palette = piece ? RomByte(board, piece) : 0;
+                    if (palette >= 0x10 && palette < 0x20) {
+                        tiles[palette - 0x10] += RomByte(board, piece + 2) * RomByte(board, piece + 3);
+                    }
+                    if (!(RomWord(board, picture) & 0x800)) {
+                        break;
+                    }
+                }
+            });
+        };
+        return c;
     }();
     return d;
 }

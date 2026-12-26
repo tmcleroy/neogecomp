@@ -21,6 +21,7 @@ namespace {
     size_t g_at = 0; // (the feature's place)
     bool g_on = true;
     const Set *g_preview = nullptr;
+    int g_previewOf = -1; // (its character)
     // What the player has, by character and set, once read; `read`: the character's file was looked for
     struct Character {
         bool read = false;
@@ -137,6 +138,11 @@ namespace {
         return c;
     }
 
+    // Where on the board a palette of a side's set is
+    size_t BoardPalette(int side, int place, int character, int set, int row) {
+        return g_d.boardPalette ? g_d.boardPalette(character, set, row) : static_cast<size_t>(g_d.firstPalette[side] + place * g_d.placeSize + row);
+    }
+
     // --- The check's words (tools/check_colours.sh: NEOGECOMP_REPORT_COLOURS=1) ---
     // Every set shown with its red and blue the other way round, and said as it changes: "colours: SIDE CHARACTER SET FOUND
     // OTHER", the last two the palettes of the set that are on the board as the game's own or a shade of it, and those
@@ -160,12 +166,240 @@ namespace {
                 continue;
             }
             uint16_t out[kInRow];
-            const uint16_t *shown = &b.video.s.palette[b.video.s.paletteBank][(g_d.firstPalette[side] + row) * kInRow];
+            const uint16_t *shown = &b.video.s.palette[b.video.s.paletteBank][BoardPalette(side, 0, character, set, row) * kInRow];
             now[NeoVideo::Repaint(at, at, shown, out) ? 2 : 3] |= uint64_t{1} << row;
         }
         if (now != last[side]) {
             last[side] = now;
             printf("colours: %d %d %d %llX %llX\n", side, character, set, static_cast<unsigned long long>(now[2]), static_cast<unsigned long long>(now[3]));
+        }
+    }
+
+    // --- The set that is on the board, told by its palettes (Description::who) ---
+    struct Known {
+        int character = -1, set = 0;
+    };
+    const uint16_t *Shown(const Board &b, int side, int place, int row) {
+        return &b.video.s.palette[b.video.s.paletteBank][(g_d.firstPalette[side] + place * g_d.placeSize + row) * kInRow];
+    }
+    // How many of a set's palettes are there: as they are, and as a shade of it
+    struct Likeness {
+        int same = 0, shades = 0, all = 0;
+    };
+    Likeness Like(const Board &b, int side, int place, const Set &game) {
+        Likeness l;
+        for (int row = 0; row < Lines(); row++) {
+            const uint16_t *at = &game[static_cast<size_t>(row) * kInRow];
+            if (!(RowsOf(side) >> row & 1) || std::all_of(at + 1, at + kInRow, [&](uint16_t c) { return c == at[1]; })) {
+                continue;
+            }
+            uint16_t out[kInRow];
+            const uint16_t *shown = Shown(b, side, place, row);
+            l.all++;
+            l.same += std::equal(at + 1, at + kInRow, shown + 1);
+            l.shades += NeoVideo::Repaint(at, at, shown, out);
+        }
+        return l;
+    }
+    // Every set, by its first palette (the body)
+    const std::multimap<std::array<uint16_t, kInRow - 1>, Known> &Bodies(const Board &b) {
+        static const std::multimap<std::array<uint16_t, kInRow - 1>, Known> bodies = [&] {
+            std::multimap<std::array<uint16_t, kInRow - 1>, Known> all;
+            for (int character = 0; character < static_cast<int>(g_names.size()); character++) {
+                for (int set = 0; set < Sets(character); set++) {
+                    uint16_t row[kInRow];
+                    if (g_d.palette(b, character, set, std::countr_zero(g_d.rows), row)) {
+                        std::array<uint16_t, kInRow - 1> key;
+                        std::copy_n(row + 1, key.size(), key.begin());
+                        all.insert({key, {character, set}});
+                    }
+                }
+            }
+            return all;
+        }();
+        return bodies;
+    }
+    bool ByPalettes(const Board &b, int side, int place, int &character, int &set) {
+        struct Place {
+            Known known;
+            int who = -1;
+            std::array<uint16_t, kInRow - 1> body{};
+        };
+        static std::map<int, Place> places;
+        Place &p = places[place * 2 + side];
+        int who = -1;
+        if (!g_d.who || !g_d.who(b, side, place, who)) {
+            who = -1;
+        }
+        std::array<uint16_t, kInRow - 1> body;
+        std::copy_n(Shown(b, side, place, std::countr_zero(g_d.rows)) + 1, body.size(), body.begin());
+        if (body != p.body || who != p.who || p.known.character < 0) {
+            p.body = body;
+            p.who = who;
+            // (as it is: of several alike, the character it should be, then the one with the most of its others there,
+            // then the one it was)
+            const auto [from, to] = Bodies(b).equal_range(body);
+            int best = -1;
+            Known found;
+            for (auto at = from; at != to; ++at) {
+                const Known &k = at->second;
+                const int worth = (k.character == who ? 1000 : 0) + 2 * Like(b, side, place, GameSet(b, k.character, k.set)).same +
+                                  (k.character == p.known.character && k.set == p.known.set);
+                if (worth > best) {
+                    best = worth;
+                    found = k;
+                }
+            }
+            if (best >= 0) {
+                p.known = found;
+            } else if (who >= 0 && who != p.known.character) {
+                // (not yet seen as it is: the set of the character's it is a shade of, the most of its palettes)
+                p.known = {};
+                int most = 0;
+                for (int n = 0; n < Sets(who); n++) {
+                    const Likeness l = Like(b, side, place, GameSet(b, who, n));
+                    if (l.shades > most && 2 * l.shades > l.all) {
+                        most = l.shades;
+                        p.known = {who, n};
+                    }
+                }
+            } else if (who < 0 && p.known.character >= 0) {
+                const Likeness l = Like(b, side, place, GameSet(b, p.known.character, p.known.set));
+                if (2 * l.shades < l.all) {
+                    p.known = {}; // (something else is there now)
+                }
+            }
+        }
+        character = p.known.character;
+        set = p.known.set;
+        return character >= 0;
+    }
+
+    // What of a set is not as the game has it, put in the list
+    void Add(NeoVideo::Recolour &r, uint8_t palette, const Set &game, const Set &own, int row) {
+        const size_t at = static_cast<size_t>(row) * kInRow;
+        if (!std::equal(&game[at] + 1, &game[at] + kInRow, &own[at] + 1)) {
+            NeoVideo::Recolour::Palette &p = r.palettes.emplace_back();
+            p.palette = palette;
+            std::copy_n(&game[at], kInRow, p.game);
+            std::copy_n(&own[at], kInRow, p.own);
+        }
+    }
+
+    // --- Every character's palettes on the board at once (Description::boardPalette) ---
+    // The sets by when their body was last drawn, the latest first (of one picture, the one more to the left)
+    struct Drawn {
+        Known known;
+        uint64_t when = 0;
+        int across = 0;
+        bool most = false; // (one of the two palettes with the most tiles: a stage may have some in a third's)
+    };
+    std::vector<Drawn> g_drawn;
+    void LookForBodies(const Board &b) {
+        struct Seen {
+            int tiles = 0, across = 0;
+        };
+        std::array<Seen, 256> seen{};
+        const auto &vram = b.video.s.vram;
+        int height = 0, x = 0;
+        for (size_t sprite = 1; sprite <= 380; sprite++) {
+            const uint16_t place = vram[0x8200 + sprite];
+            if (place & 0x40) {
+                x = (x + (vram[0x8000 + sprite] >> 8 & 15) + 1) & 0x1FF;
+            } else {
+                height = place & 0x3F;
+                x = vram[0x8400 + sprite] >> 7;
+            }
+            if (x >= NeoVideo::kWidth && x < 0x1F0) {
+                continue;
+            }
+            for (int tile = 0; tile < std::min(height, 32); tile++) {
+                Seen &s = seen[vram[sprite * 64 + 2 * static_cast<size_t>(tile) + 1] >> 8];
+                s.tiles++;
+                s.across += x >= 0x1F0 ? x - 0x200 : x;
+            }
+        }
+        if (g_drawn.empty()) {
+            for (int character = 0; character < static_cast<int>(g_names.size()); character++) {
+                for (int set = 0; set < Sets(character); set++) {
+                    g_drawn.push_back({{character, set}});
+                }
+            }
+        }
+        for (Drawn &d : g_drawn) {
+            // (a tile or two may be a mark in the same palette)
+            const uint8_t body = g_d.boardPalette(d.known.character, d.known.set, 0);
+            uint16_t game[kInRow], out[kInRow];
+            // (and in its colours: a game may put one of several characters in the same place)
+            if (const Seen &s = seen[body]; s.tiles > 2 && g_d.palette(b, d.known.character, d.known.set, 0, game) &&
+                                            NeoVideo::Repaint(game, game, &b.video.s.palette[b.video.s.paletteBank][body * kInRow], out)) {
+                d.when = b.frame + 1;
+                d.across = s.across / s.tiles;
+            }
+        }
+        int first = 0, second = 0; // (their tiles)
+        const auto tiles = [&](const Drawn &d) { return seen[g_d.boardPalette(d.known.character, d.known.set, 0)].tiles; };
+        uint8_t firstAt = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            for (const Drawn &d : g_drawn) {
+                const uint8_t at = g_d.boardPalette(d.known.character, d.known.set, 0);
+                if (d.when != b.frame + 1) {
+                    continue;
+                }
+                if (pass == 0 && tiles(d) > first) {
+                    first = tiles(d);
+                    firstAt = at;
+                } else if (pass == 1 && at != firstAt) {
+                    second = std::max(second, tiles(d));
+                }
+            }
+        }
+        for (Drawn &d : g_drawn) {
+            d.most = d.when == b.frame + 1 && tiles(d) >= (second ? second : first);
+        }
+        // (two whose colours are one and the same: the one the player has made some for)
+        const auto made = [&](const Known &k) { return Read(b, k.character).sets.contains(k.set); };
+        std::stable_sort(g_drawn.begin(), g_drawn.end(), [&](const Drawn &x, const Drawn &y) {
+            return x.when != y.when ? x.when > y.when : x.most != y.most ? x.most : x.across != y.across ? x.across < y.across : made(x.known) && !made(y.known);
+        });
+        // (the editor's own first: a stage may have empty tiles in another's palette)
+        if (g_preview) {
+            std::stable_partition(g_drawn.begin(), g_drawn.end(), [](const Drawn &d) { return d.known.character == g_previewOf; });
+        }
+    }
+    void ReadyByDrawn(const Board &b, NeoVideo::Recolour &r) {
+        LookForBodies(b);
+        std::array<bool, 256> had{};
+        int nth = 0;
+        for (const Drawn &d : g_drawn) {
+            const auto [character, set] = d.known;
+            Set swapped;
+            const Set *own = nullptr;
+            if (Reporting()) {
+                swapped = GameSet(b, character, set);
+                if (nth < 2 && d.when == b.frame + 1) {
+                    Report(b, nth, character, set, swapped);
+                }
+                own = &(swapped = Swapped(swapped));
+            } else if (nth == 0 && g_preview) {
+                own = g_preview;
+            } else if (g_on) {
+                const Character &c = Read(b, character);
+                const auto at = c.sets.find(set);
+                own = at != c.sets.end() ? &at->second : nullptr;
+            }
+            const Set game = own ? GameSet(b, character, set) : Set{};
+            nth++;
+            for (int row = 0; row < Lines(); row++) {
+                // (one that two sets share is as the set last drawn has it)
+                const uint8_t palette = g_d.boardPalette(character, set, row);
+                if (palette && !had[palette]) {
+                    had[palette] = true;
+                    if (own) {
+                        Add(r, palette, game, *own, row);
+                    }
+                }
+            }
         }
     }
 
@@ -175,16 +409,23 @@ namespace {
             return;
         }
         const Board &b = *static_cast<const Board *>(of);
-        for (int side = 0; side < 2; side++) {
+        if (g_d.boardPalette) {
+            ReadyByDrawn(b, r);
+            return;
+        }
+        for (int which = 0; which < 2 * g_d.places; which++) {
+            const int side = which & 1, place = which >> 1;
             int character = 0, set = 0;
-            if (!g_d.loaded(b, side, character, set)) {
+            if (g_d.loaded ? !g_d.loaded(b, side, character, set) : !ByPalettes(b, side, place, character, set)) {
                 continue;
             }
             const Set *own = nullptr;
             Set swapped;
             if (Reporting()) {
                 const Set game = GameSet(b, character, set);
-                Report(b, side, character, set, game);
+                if (!place) {
+                    Report(b, side, character, set, game);
+                }
                 swapped = Swapped(game);
                 own = &swapped;
             } else if (side == 0 && g_preview) {
@@ -199,14 +440,9 @@ namespace {
             }
             const Set game = GameSet(b, character, set);
             for (int row = 0; row < Lines(); row++) {
-                const size_t at = static_cast<size_t>(row) * kInRow;
-                if (!(RowsOf(side) >> row & 1) || std::equal(&game[at] + 1, &game[at] + kInRow, &(*own)[at] + 1)) {
-                    continue;
+                if (RowsOf(side) >> row & 1) {
+                    Add(r, static_cast<uint8_t>(BoardPalette(side, place, character, set, row)), game, *own, row);
                 }
-                NeoVideo::Recolour::Palette &p = r.palettes.emplace_back();
-                p.palette = static_cast<uint8_t>(g_d.firstPalette[side] + row);
-                std::copy_n(&game[at], kInRow, p.game);
-                std::copy_n(&(*own)[at], kInRow, p.own);
             }
         }
     }
@@ -223,6 +459,18 @@ bool InProgram(const Board &b, uint32_t at, uint16_t out[kInRow]) {
         out[n] = static_cast<uint16_t>(b.program[at + 2 * n] << 8 | b.program[at + 2 * n + 1]);
     }
     return true;
+}
+int EntryOf(int entry) {
+    if (g_d.boardPalette) {
+        for (int row = 0; row < Lines() && !g_drawn.empty(); row++) {
+            if (const int first = g_d.boardPalette(g_drawn[0].known.character, g_drawn[0].known.set, row) * kInRow; first && entry >= first && entry < first + kInRow) {
+                return row * kInRow + entry - first;
+            }
+        }
+        return -1;
+    }
+    const int own = entry - g_d.firstPalette[0] * kInRow, team = g_d.placeSize * kInRow;
+    return g_d.places > 1 && own >= 0 && own < g_d.places * team ? own % team : own;
 }
 std::string Folder() {
     return (SavesDir().empty() ? std::string(".") : SavesDir()) + "/palettes/";
@@ -258,8 +506,9 @@ void Change(const Board &b, int character, int set, const Set &colours) {
 void Reload() {
     g_own.clear();
 }
-void Preview(const Set *colours) {
+void Preview(const Set *colours, int character) {
     g_preview = colours;
+    g_previewOf = character;
 }
 
 bool Save(const Board &b, int character) {
@@ -362,6 +611,7 @@ void BeforeFrame(const std::vector<int> &values) {
 void Register(const Description &description, const std::vector<const char *> &names, Game &game) {
     g_d = description;
     g_names.assign(names.begin(), names.end());
+    g_drawn.clear();
     g_at = game.features.size();
     game.features.push_back({kFeature, "Display", "Custom colours",
                              "Characters in the colours you have made for them in the colour editor (Alternative modes). Only the picture "

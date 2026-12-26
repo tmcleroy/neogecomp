@@ -349,7 +349,8 @@ namespace {
         const std::vector<uint16_t> &entries = b.video.parts.modelEntry;
         if (SourceOf(ui.pickX, ui.pickY, x, y) && entries.size() == static_cast<size_t>(kWidth) * kHeight) {
             if (const int entry = entries[static_cast<size_t>(y) * kWidth + x]) {
-                colour_editor::Point(b, entry - colours::TheDescription().firstPalette[0] * colours::kInRow);
+                // (any of the team's, where all of it is loaded: the same character each time)
+                colour_editor::Point(b, colours::EntryOf(entry));
             }
         }
     }
@@ -844,6 +845,7 @@ namespace {
     }
     void Report(Board &b) {
         static int first = 0, shown = 0, frames = 0, empty = 0;
+        static std::array<int, 256> pixels{};
         if (!ToReport() || !b.video.parts.on) { // (off: still on the way to the round)
             return;
         }
@@ -853,9 +855,20 @@ namespace {
         // (the picture just made is of the frame before: the animation then shown has it still)
         frames++;
         empty += !g.seen;
+        if (frames > 1) { // (the first is the last one's still)
+            for (const uint16_t entry : b.video.parts.modelEntry) {
+                pixels[entry >> 4 & 0xFF]++;
+            }
+        }
         if (g.choice != shown) {
             if (shown) {
-                printf("model: %s %d %d\n", AnimationName(shown).c_str(), frames, empty);
+                printf("model: %s %d %d", AnimationName(shown).c_str(), frames, empty);
+                for (size_t n = 1; n < pixels.size(); n++) { // (and the palettes it had: tools/colour_parts.py)
+                    if (pixels[n]) {
+                        printf(" %zX:%d", n, pixels[n]);
+                    }
+                }
+                printf("\n");
                 if (g_reporting == Reporting::Shown && g.choice == first) {
                     printf("model: round\n");
                     g_reporting = Reporting::Round;
@@ -864,6 +877,7 @@ namespace {
             first = first ? first : g.choice;
             shown = g.choice;
             frames = empty = 0;
+            pixels.fill(0);
         }
         if (g_reporting == Reporting::Round && g.seen && frames > kSettleFrames) { // (its own by now, not the last one's)
             Command(b, g_firstCommand + kSaveAnimation);

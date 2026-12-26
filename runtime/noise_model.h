@@ -158,6 +158,25 @@ namespace engine {
         }
     }
 
+    // A palette of a character's colours (runtime/colours.h). A character's list: how many palettes, and for each its place in
+    // the sixteen, 10 more a colour, and fifteen colours of 5 bits a channel, which the loader turns into the board's by a
+    // table of words, `words`
+    inline bool ListedPalette(const Board &b, uint32_t list, uint32_t words, uint32_t wanted, uint16_t out[]) {
+        uint32_t at = list + 2;
+        for (uint32_t n = RomWord(b, list); n; n--, at += 32) {
+            if (RomWord(b, at) == wanted) {
+                out[0] = 0;
+                for (uint32_t i = 1; i < 16; i++) {
+                    // (its index is signed: the upper half is before the table)
+                    const auto place = static_cast<int16_t>(2 * RomWord(b, at + 2 * i));
+                    out[i] = static_cast<uint16_t>(RomWord(b, words + static_cast<uint32_t>(place)));
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
     inline int FrameTime(const Board &b, int character, uint32_t frame) {
         return PictureOf(b, character, frame).time;
     }

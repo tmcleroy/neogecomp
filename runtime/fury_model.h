@@ -15,6 +15,7 @@
 #pragma once
 
 #include "one_game.h"
+#include "colour_parts.h"
 #include "fight.h"
 #include "model.h"
 
@@ -290,6 +291,28 @@ inline model::Description FuryDescription(const FuryModel &f) {
     };
     m.anchor = fury_model::Anchor;
     return m;
+}
+
+// The characters' colours (runtime/colours.h) in the Real Bouts from Special on: sixteen palettes a set, two sets a character,
+// one after another from `First` on; player 1's go to 60 on and player 2's to 70 on. `Chosen`: where each side's character is,
+// a word, from 1 on. (The set's thirteenth to fifteenth the game puts others in.)
+template <const model::Description &(*Model)(), uint32_t First, uint32_t Chosen> colours::Description FuryColours(const colours::Seen &seen) {
+    static const colours::Seen *parts = nullptr;
+    parts = &seen;
+    colours::Description c;
+    c.sets = {"A", "D"};
+    c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+        return colours::InProgram(b, First + 32 * static_cast<uint32_t>(16 * (2 * character + set) + row), out);
+    };
+    c.who = [](const Board &b, int side, int, int &character) {
+        character = Word(b, Chosen + 2 * static_cast<uint32_t>(side)) - 1;
+        return character >= 0 && character < static_cast<int>(Model().characters.size());
+    };
+    c.firstPalette[0] = 0x60;
+    c.firstPalette[1] = 0x70;
+    c.rows = 0x8FFF;
+    c.parts = [](const Board &b, int character) { return colours::PartsOf(*parts, 0x8FFF, b, character); };
+    return c;
 }
 
 } // namespace NEOGECOMP_ONE_GAME

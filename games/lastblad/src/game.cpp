@@ -360,6 +360,7 @@ namespace {
             return !Select(b) || (Selected(b, kCharacterChosen, 0) && Selected(b, kCharacterChosen, 1) && Selected(b, kStyleChosen, 0) &&
                                   Selected(b, kStyleChosen, 1));
         });
+        f.colours = &lastblad::Colours();
         static const guest::Stages stages = [] {
             guest::Stages s = lastblade::TheStages();
             // (a fight's music, and the sounds of its stage's place that go with it)

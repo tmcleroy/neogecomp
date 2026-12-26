@@ -12,6 +12,8 @@
 // one, and it stays; the low three and the next byte the picture.
 #include "model_facts.h"
 
+#include "colour_parts.h"
+
 #include "../../../runtime/fight.h"
 
 #include <algorithm>
@@ -256,6 +258,30 @@ const model::Description &Model() {
             y = Word(b, at + 0x16) + Word(b, kShake) - kFirstLine;
         };
         return m;
+    }();
+    return d;
+}
+
+// The characters' colours: eight palettes a set, the second colours after everyone's first (035E8 loads them: their number is
+// in the table at 3598, a byte for each character, and their longs from 362C on), 10 on for player 1 and 18 on for player 2
+const colours::Description &Colours() {
+    static const colours::Description d = [] {
+        constexpr uint32_t kFirst = 0x003598, kSets = 0x00362C, kSecond = 13;
+        colours::Description c;
+        c.sets = {"A", "D"};
+        c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+            const uint32_t which = RomByte(b, kFirst + static_cast<uint32_t>(character)) + (set ? kSecond : 0);
+            return colours::InProgram(b, RomLong(b, kSets + 4 * which) + 32 * static_cast<uint32_t>(row), out);
+        };
+        c.who = [](const Board &b, int side, int, int &character) {
+            character = Byte(b, kCharacterChosen[side]);
+            return character < static_cast<int>(Model().characters.size());
+        };
+        c.firstPalette[0] = 0x10;
+        c.firstPalette[1] = 0x18;
+        c.rows = 0xFF;
+        c.parts = [](const Board &b, int character) { return colours::PartsOf(kColourParts, Colours().rows, b, character); };
+        return c;
     }();
     return d;
 }
