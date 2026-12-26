@@ -19,6 +19,10 @@
   soundtrack from your own disc, as in the fourteen games that had it. The fights' songs loop without a break.
 - **Region** (Game): play each game as Japan's, the USA's or Europe's, with that country's title, language and rules, on MVS or
   AES. No other BIOS file is needed. Online, the host's choice is used for both.
+- **The training dummy's Record and Replay are tested by a machine now**, in every fighting game: a
+  recording is made, replayed several times over and from both sides, and has to be the same moves frame by frame. A replay's
+  passes also begin on the beat the recording was made on (up to three frames' wait): in Fatal Fury 2 a special move could go
+  another way than recorded.
 
 ## 1.1.0
 

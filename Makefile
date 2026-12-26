@@ -11,14 +11,18 @@
 #   make check-common  the copy of recomp-common is as recomp-common gave it (tools/sync-common.sh --check)
 #   make check-catalog every game has a catalog entry (games/<id>/game.toml) and it is right
 #   make smoke         the programs built start, with no game and no window (tools/ci_smoke.sh)
-#   make check         the four above (no game needed)
+#   make check         the four above, and check-dummy's judging on made-up frames (no game needed)
+#   make check-dummy [GAME=<id>]  a fighting game's training dummy: what it records comes back the same, frame by frame
+#                      (tools/check_dummy.py; without GAME every fighting game; ROMS: ../neogeo-roms unless given)
 #   make collection    every game and the launcher together in build/collection (tools/collection.sh)
 #   make app           the macOS app with every game (tools/make_app.sh --collection)
 # These two stop unless every game has its translated code (tools/check_gen.sh names those that have none and the
 # command that makes it); INTERPRETED=1 builds them anyway, marked "interpreted". To install Neogecomp, use the
 # release zip or tools/release/macos.sh.
 #   make android       the Android app with every game (build/release/Neogecomp-android.apk: tools/release/android.sh)
+GAME_GIVEN := $(filter command line environment,$(origin GAME))
 GAME ?= kof97
+ROMS ?= ../neogeo-roms
 BUILD_TYPE ?= Release
 CMAKE_FLAGS ?=
 # ccache, where there is one (NO_CCACHE=1: not): one cache for every tree of this repository, on this machine and on
@@ -35,7 +39,7 @@ endif
 export CCACHE_ARGS
 GAMES := $(notdir $(patsubst %/game.cfg,%,$(wildcard games/*/game.cfg)))
 
-.PHONY: all game games launcher audit check-common check-catalog smoke check collection app android
+.PHONY: all game games launcher audit check-common check-catalog smoke check check-dummy check-dummy-self collection app android
 
 all: game
 
@@ -63,7 +67,13 @@ check-catalog:
 smoke:
 	@tools/ci_smoke.sh
 
-check: audit check-common check-catalog smoke
+check: audit check-common check-catalog smoke check-dummy-self
+
+check-dummy:
+	@tools/check_dummy.py --roms $(ROMS) $(if $(GAME_GIVEN),$(GAME))
+
+check-dummy-self:
+	@tools/check_dummy.py --self-test
 
 collection:
 	tools/collection.sh

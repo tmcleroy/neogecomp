@@ -111,10 +111,15 @@ namespace {
     // (or left by going back to before it), so one with nothing pressed in it leaves the slot's as it was. The frames
     // the input lag's measure runs, its controls made up, write none of it (Looking)
     uint32_t g_lengths[3] = {};
+    // The board's frame, in fours, each recording began on: a replay's passes start on the same beat, for some games
+    // (Fatal Fury 2) do part of their work every other frame or every fourth, and a move begun off it goes another way than
+    // it was recorded
+    uint32_t g_phases[3] = {};
     struct Making {
         bool on = false;
         uint32_t slot = 0, length = 0;
         uint64_t begun = 0; // (the board's frame)
+        uint32_t phase = 0; // (the board's frame, in fours, its first frame was made on: g_phases)
         std::vector<uint8_t> held = std::vector<uint8_t>(kMaxRecording);
     } g_making;
     enum Note { kNoteNone, kNoteRecording, kNoteRecorded, kNotePlaying, kNoteStopped, kNoteNothing };
@@ -238,6 +243,7 @@ namespace {
             if (length) {
                 std::copy_n(g_making.held.begin(), length, g_recordings[slot].begin());
                 g_lengths[slot] = length;
+                g_phases[slot] = g_making.phase;
                 ReportRecording(slot, length);
             }
         }
@@ -750,6 +756,9 @@ namespace {
                 if (!Looking()) {
                     g_making.on = true;
                     g_making.slot = w[kSlot];
+                    if (w[kAt] == 0) {
+                        g_making.phase = static_cast<uint32_t>(b.frame & 3);
+                    }
                     g_making.held[w[kAt]] = dummyOnRight ? held : Mirrored(held);
                     g_making.length = w[kAt] + 1;
                 }
@@ -780,9 +789,11 @@ namespace {
         }
         if ((w[kMode] == kPlaying || w[kMode] == kAnswering) && Length(w[kSlot])) {
             const uint32_t length = Length(w[kSlot]);
-            const uint8_t kept = g_recordings[w[kSlot]][w[kAt] % length];
+            // (a pass waits, three frames at most, for the beat its first press was recorded on; an answer cannot)
+            const bool early = w[kMode] == kPlaying && w[kAt] == First(w[kSlot], values) && ((static_cast<uint32_t>(b.frame) - g_phases[w[kSlot]] - w[kAt]) & 3);
+            const uint8_t kept = early ? 0 : g_recordings[w[kSlot]][w[kAt] % length];
             held = dummyOnRight ? kept : Mirrored(kept);
-            if (++w[kAt] >= length) {
+            if (!early && ++w[kAt] >= length) {
                 w[kAt] = First(w[kSlot], values);
                 if (w[kMode] == kAnswering) {
                     w[kMode] = 0;
@@ -944,7 +955,32 @@ namespace {
         }
     }
 
+    // (checks, tools/check_dummy.py: NEOGECOMP_DUMMY_LOG=1 says each frame run: the board's frame, whether a round is
+    // fought, whether the game read its controls, what the dummy is at (kMode), its slot, where in the recording, the slot's
+    // length, what player 2 was given; then of each fighter its place across, whether it is off the ground and its Act; and
+    // work RAM as a whole)
+    void LogDummy(const Board &b) {
+        static const bool on = getenv("NEOGECOMP_DUMMY_LOG") != nullptr;
+        if (!on) {
+            return;
+        }
+        const uint32_t *w = b.featureWords;
+        const bool fighting = Fighting(b), read = w[kStepped] == static_cast<uint32_t>(b.frame);
+        uint64_t ram = 0xCBF29CE484222325ull;
+        for (const uint8_t byte : b.ram) {
+            ram = (ram ^ byte) * 0x100000001B3ull;
+        }
+        const auto x = [&](int p) { return fighting && g_facts.screenX ? g_facts.screenX(b, p) : 0; };
+        const auto air = [&](int p) { return fighting && g_facts.airborne && g_facts.airborne(b, p) ? 1 : 0; };
+        const auto act = [&](int p) { return fighting ? static_cast<int>(ActOf(b, p)) : 0; };
+        fprintf(stderr, "dummy-frame %llu fight %d read %d mode %u slot %u at %u len %u two %02x x %d %d air %d %d act %d %d ram %016llx\n",
+                static_cast<unsigned long long>(b.frame), fighting, read, w[kMode], w[kSlot], w[kAt], Length(w[kSlot]),
+                read && (w[kOut] & kOutDummy) ? w[kOutHeld] & 0xFF : 0, x(0), x(1), air(0), air(1), act(0), act(1),
+                static_cast<unsigned long long>(ram));
+    }
+
     void AfterFrame(Board &b, const std::vector<int> &values) {
+        LogDummy(b);
         if (Viewing(b)) {
             if (!g_run.on) {
                 model::AfterFrame(b, values);

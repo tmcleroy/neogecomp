@@ -20,6 +20,11 @@
 //                                      palettes in use: for finding what a game's sprites are
 //   --ramlog FILE F1-F2                work RAM after each frame F1..F2, 64 KB a frame (as the MiSTer core's simulation writes it)
 //   --save-state FRAME:file / --load-state file
+//   --reload N                         after N frames run, --load-state's state loaded again, as a player loads one (what the
+//                                      program keeps itself, the dummy's recordings, stays). With one, --press and
+//                                      --feature-at count the frames run, not the board's: they go on past it
+//                                      (more than once: each a load of its own; tools/check_dummy.py)
+//   --feature-at FRAME:NAME=VALUE      a feature set before that frame, as in the menu
 //   --match CHARACTER:STAGE:FILE       in a fighting game, after --training: player 1 made that character and the match
 //                                      put on that stage (their numbers in the model viewer's lists), run on until the
 //                                      fighters may move, its state saved to FILE, "match: FRAME of STAGES" said, and quit
@@ -91,6 +96,8 @@ int main(int argc, char **argv) {
     bool training = false, begin = false;
     int onlySong = -1;
     uint32_t autoSeed = 0;
+    std::set<uint64_t> reloads;
+    std::multimap<uint64_t, std::pair<std::string, int>> featuresAt;
     std::vector<std::pair<std::string, int>> setFeatures;
     std::map<uint64_t, std::string> shots, splits, dumps, videoDumps, saveStates, given;
     struct Press {
@@ -197,6 +204,17 @@ int main(int argc, char **argv) {
             frameAnd(given);
         } else if (a == "--load-state") {
             loadState = next();
+        } else if (a == "--reload") {
+            reloads.insert(strtoull(next().c_str(), nullptr, 10));
+        } else if (a == "--feature-at") {
+            features = true;
+            const std::string v = next();
+            const size_t colon = v.find(':'), equals = v.find('=');
+            if (colon == std::string::npos || equals == std::string::npos || equals < colon) {
+                fprintf(stderr, "--feature-at FRAME:NAME=VALUE\n");
+                return 2;
+            }
+            featuresAt.insert({strtoull(v.c_str(), nullptr, 10), {v.substr(colon + 1, equals - colon - 1), atoi(v.substr(equals + 1).c_str())}});
         } else if (a == "--hash-log") {
             hashLog = next();
         } else if (a == "--only-song") {
@@ -491,8 +509,20 @@ int main(int argc, char **argv) {
         board->onInputReadContext = &pressedFor;
     }
     board->video.keepShown = !splits.empty();
-    while (board->frame - first < frames) {
-        const uint64_t f = board->frame;
+    // (--reload: the frames counted as they are run, the board's own going back with each load)
+    std::vector<uint8_t> toReload;
+    if (!reloads.empty()) {
+        Archive ar(toReload, true);
+        board->Serialize(ar);
+    }
+    uint64_t turns = 0;
+    while ((reloads.empty() ? board->frame - first : turns) < frames) {
+        if (reloads.count(turns)) {
+            Archive ar(toReload, false);
+            board->Serialize(ar);
+        }
+        const uint64_t f = reloads.empty() ? board->frame : first + turns;
+        turns++;
         pressedFor.Set(f);
         if (autoSeed) {
             // (made-up play: new controls every few frames for both players, Start pressed now and then, both
@@ -524,6 +554,14 @@ int main(int argc, char **argv) {
         }
         for (auto [at, value] = std::pair<size_t, int>{0, 0}; TakeFeatureValue(at, value);) {
             values[at] = value;
+        }
+        for (auto [it, end] = featuresAt.equal_range(f); it != end; ++it) {
+            const size_t at = FeatureIndex(it->second.first);
+            if (at >= values.size()) {
+                fprintf(stderr, "no feature %s\n", it->second.first.c_str());
+                return 2;
+            }
+            values[at] = it->second.second;
         }
         if (features && ThisGame().beforeFrame) {
             ThisGame().beforeFrame(*board, values);
