@@ -73,12 +73,12 @@ does the same for these games on the MiSTer. The King of Fighters '99's were wor
 
 ## The PlayStation 2 version's soundtrack, from your own disc
 
-Seven games can take their arranged music from the Japanese PlayStation 2 discs of SNK's NeoGeo Online Collection:
+Eight games can take their arranged music from the Japanese PlayStation 2 discs of SNK's NeoGeo Online Collection:
 
 - **Garou: Mark of the Wolves**, from Vol. 1. The game never came out on the Neo Geo CD.
 - **The Last Blade** and **The Last Blade 2**, from Vol. 2 (*Bakumatsu Roman - Gekka no Kenshi 1, 2*), one disc for both.
 - **The King of Fighters '95, '96 and '97**, from Vol. 3 (*The King of Fighters - Orochi-hen*), one disc for all three.
-- **The King of Fighters 2000**, from Vol. 7 (*The King of Fighters - NESTS-hen*).
+- **The King of Fighters 2000 and 2001**, from Vol. 7 (*The King of Fighters - NESTS-hen*), one disc for both.
 
 On the game's page, under Sound, choose **From a PS2 disc…** (**From a disc…** for KOF '95, which takes either disc and
 sees which one it is). Give it your dump of the disc: an `.iso`, a `.zip` holding it, or a `.chd`. It works as the Neo
