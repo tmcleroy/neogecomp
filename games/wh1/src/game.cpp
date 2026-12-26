@@ -26,6 +26,7 @@
 //   10C128           not 0 while no round is fought; 10C129 the round
 // The character select: a cursor each, the objects at 100C80 and 100C00, whose routine (+04) is 0142B2 while its side still
 // chooses. The mode after it (Normal or Death match) is player 1's to choose
+#include "colour_parts.h"
 #include "../../../runtime/fight.h"
 #include "../../../runtime/native68k.h"
 #include "../../../runtime/adk_model.h"
@@ -207,6 +208,11 @@ namespace {
         // (its How to play, then the character select, shown 2345 frames after both players joined, nothing pressed)
         f.selectAfterJoin = 2420;
         f.model = &Model();
+        // The characters' colours: all on the board all the time, the same on both sides
+        static const colours::Description colours = colours::Standing<wh1::kColourParts,
+            [](uint8_t palette, [[maybe_unused]] int set) { return palette; },
+            [](uint8_t palette) { return (palette < 0x80 ? 0x001000 : 0x003000) + 32u * palette; }>({"Colours"});
+        f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t = fight::AdkStages<0x10821A, -96, 96, 0x00C966, 0x00C9EC, 0x80, true>();
             t.tunes = {0x04, 0x05, 0x06, 0x0A, 0x0B, 0x0C, 0x0F, 0x10, 0x11, 0x12};

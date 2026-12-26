@@ -166,6 +166,29 @@ namespace {
         return d;
     }
 
+    // The characters' colours: eight palettes a set, sixteen apart, eight sets a character from 564538 on, to 10 on for
+    // player 1 and 20 on for player 2; the next eight are its effects', the same in every colour, from 588538 on
+    const colours::Description &Colours() {
+        static const colours::Description d = [] {
+            constexpr uint32_t kSets = BankAt(0x564538), kEffects = BankAt(0x588538);
+            colours::Description c = fight::KofColours<Model>();
+            c.sets = {"Colour 1", "Colour 2", "Colour 3", "Colour 4", "Colour 5", "Colour 6", "Colour 7", "Colour 8"}; // (A and C give 1, B and D 2)
+            c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+                const uint32_t place = static_cast<uint32_t>(row < 8 ? 16 * (8 * character + set) + row : 64 * character + row - 8);
+                return colours::InProgram(b, (row < 8 ? kSets : kEffects) + 32 * place, out);
+            };
+            c.loaded = nullptr;
+            c.who = [](const Board &b, int side, int, int &character) {
+                character = fight::Word(b, Block(side) + 0x70);
+                return character >= 0 && character < static_cast<int>(Model().characters.size());
+            };
+            c.firstPalette[1] = 0x20;
+            c.rows = 0xFFFF;
+            return c;
+        }();
+        return d;
+    }
+
     fight::Facts Facts() {
         fight::Facts f;
         // (Start training: the How to play, then the select screen, 626 frames after both players joined; its cursors take a press
@@ -306,6 +329,7 @@ namespace {
             }
         };
         f.model = &Model();
+        f.colours = &Colours();
         static const guest::Stages stages = [] {
             guest::Stages s = fight::KofStages({0x30, 0x7F, {{0x21, 0x29}, {0x40, 0x40}}});
             // (the two have words first, the stage darkened behind them)

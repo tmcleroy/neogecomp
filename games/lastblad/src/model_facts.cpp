@@ -7,6 +7,7 @@
 #include "model_facts.h"
 
 #include "../../../runtime/lastblade_model.h"
+#include "colour_parts.h"
 
 namespace neogecomp::lastblad {
 
@@ -53,6 +54,35 @@ const model::Description &Model(bool (*chosen)(const Board &)) {
                     "Town by day", "Town at night", "Ruins in the rain", "Bridge at night", "Harbour at sunset", "Ship's hold", "Cavern shrine",
                     "Hell's gate", "Hall by candlelight"};
         return m;
+    }();
+    return d;
+}
+
+// The characters' colours: 56 palettes a set, three sets a character, one after another from B0720 on (Mukuro's and the ones
+// after further on; the awakened Kaede's are Kaede's). Player 1's go to 60 on and player 2's to 98 on.
+const colours::Description &Colours() {
+    static const colours::Description d = [] {
+        constexpr uint32_t kFirst = 0x0B0720, kFromMukuro = 0x0BC060;
+        constexpr int kMukuro = 7, kAwakened = 14;
+        colours::Description c;
+        c.sets = {"A", "D", "Other"};
+        c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+            const int who = character == kAwakened ? 0 : character;
+            const uint32_t first = who < kMukuro ? kFirst : kFromMukuro;
+            const int sets = 3 * (who < kMukuro ? who : who - kMukuro) + set;
+            return colours::InProgram(b, first + 32 * static_cast<uint32_t>(56 * sets + row), out);
+        };
+        c.who = [](const Board &b, int side, int, int &character) {
+            character = fight::Word(b, GamePlaces().characters + 2 * static_cast<uint32_t>(side));
+            return character >= 0 && character < kAwakened + 1;
+        };
+        c.firstPalette[0] = 0x60;
+        c.firstPalette[1] = 0x98;
+        c.rows = (uint64_t{1} << 56) - 1;
+        c.parts = [](const Board &b, int character) {
+            return colours::PartsOf(kColourParts, Colours().rows, b, character);
+        };
+        return c;
     }();
     return d;
 }

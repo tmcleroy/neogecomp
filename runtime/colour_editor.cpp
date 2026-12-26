@@ -589,7 +589,7 @@ void Frame(const Board &b) {
         }
         g.blink--;
     }
-    Preview(&g.shown);
+    Preview(&g.shown, g.character);
 }
 
 void Fill(const Board &b, model::Panel &p, std::vector<model::Panel::Row> viewer) {

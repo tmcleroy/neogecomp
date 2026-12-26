@@ -3,6 +3,8 @@
 // Rage of the Dragons: its facts for the model viewer (runtime/noise_model.h). Read from the game's own program.
 #include "model_facts.h"
 
+#include "colour_parts.h"
+
 #include "../../../runtime/noise_model.h"
 
 namespace neogecomp::rotd {
@@ -73,6 +75,28 @@ const model::Description &Model() {
                    : palette < 0x50 && (palette & 0x0F) < 0x0C ? NeoVideo::Parts::Model : NeoVideo::Parts::Neither;
         };
         return m;
+    }();
+    return d;
+}
+
+// The characters' colours: a list each (its number at 6ABEC, the lists' longs from 80048 on), as Matrimelee's
+// (noise_model.h). A side's two fighters are both loaded, 30 and 40 on for player 1's and 50 and 60 on for player 2's.
+const colours::Description &Colours() {
+    static const colours::Description d = [] {
+        constexpr uint32_t kLists = 0x06ABEC, kTables = 0x080048, kWords = 0x07683A;
+        colours::Description c;
+        c.sets = {"A", "B", "C", "D"};
+        c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+            const uint32_t number = engine::RomWord(b, kLists + 2 * static_cast<uint32_t>(character));
+            return engine::ListedPalette(b, engine::RomPlace(b, kTables + 4 * number), kWords, static_cast<uint32_t>(16 * set + row), out);
+        };
+        c.places = 2;
+        c.placeSize = 0x10;
+        c.firstPalette[0] = 0x30;
+        c.firstPalette[1] = 0x50;
+        c.rows = 0x0FFF; // (from the twelfth on, the faces beside the bars)
+        c.parts = [](const Board &b, int character) { return colours::PartsOf(kColourParts, Colours().rows, b, character); };
+        return c;
     }();
     return d;
 }
