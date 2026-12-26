@@ -20,7 +20,7 @@ with their descriptions. Online, the host's choices of the ones that change play
 | Video | Video size, Replay length |
 | Colour editor (42 fighting games) | Start, Show palettes folder, Load colour files again |
 | Model viewer | Character, Background, Size, Animation, Play all, Speed, Repeat after, Panel, Export size, SVG pictures too |
-| Scene export | Clip length |
+| Scene export | View in 3D, Play in 3D, Clip length |
 
 Online play: [ONLINE.md](ONLINE.md).
 
@@ -133,6 +133,29 @@ other player sees their own. The select screen keeps the game's.
 The files are in `palettes/` beside your saves, a text file a character (**Show palettes folder**), with a `[A]` for each button and
 under it a line for each of the set's palettes (16 in most games), of 16 colours, `#RRGGBB`, or `-` for the game's own. A set saved as a preset is a file by itself in
 `palettes/presets/<Character>/`; put someone else's there to have it on the Preset row.
+
+## View in 3D and Play in 3D
+
+**View in 3D** (Capture, `port/view3d.h`, every game) shows the picture as it is now in the game's own window as flat
+cut-outs, each further back and larger by as much, so that from the front it is the game's picture at any spread. The game
+waits meanwhile, and it is not there in an online match. The layers are the parts in a fighting game's round (the stage behind,
+the two players, shadows and the rest, the stage in front, the panel), or the board's own: the planes of the scenery, the
+sprites between them and the fix layer. X or Tab changes between the two; each can be hidden. The controls are listed in the
+view, for a gamepad, the keyboard and the mouse; a finger's drag turns it. A photo (RB or F12) is written in `screenshots/` at
+twice the window's size, without the list.
+
+**Play in 3D** (its own row, or Start or P in the view) shows each frame the game runs so, from where the camera was left.
+Whose each sprite is goes on being learnt from the hit boxes as the game is played. The panel, or the fix layer's writing,
+stays flat on the screen, as do the port's readouts, and between a fighting game's rounds the camera goes to the front, so that
+menus can be read. It ends with its row, or as an online match begins.
+
+Nothing of either is made or run until it is asked for, and neither changes the game: its state is the same frame by frame. It is
+drawn with SDL's GPU API in the window's own frame; with a shader preset or SDL's renderer, on a GPU device of its own and
+read back, without the shader. Without the GPU API there is no view.
+
+For checks: `--play-3d` begins it; `--view3d-test PREFIX` writes the last picture's view from the front and turned, counts the
+pixels of the front view that are not the game's, and says how long each took; `--view3d-keys KEYS` presses the view's keys in
+the window. With `--state-log` and `--picture-log`, runs with and without `--play-3d` must be the same.
 
 ## Network stats
 

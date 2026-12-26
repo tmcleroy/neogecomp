@@ -78,6 +78,7 @@
 #include "android.h"
 #endif
 #include "hw_neogeo.h"
+#include "view3d.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h> // (on Android the game is a library: its main is called by its activity, port/android.cpp)
@@ -714,6 +715,9 @@ int main(int argc, char **argv) {
     int speedAtStart = -1;
     int cpuSpeedOverride = 0;
     uint64_t stepTestAt = 0, stepTestLeft = 0;
+    bool play3d = false;    // --play-3d: Play in 3D from the start
+    std::string viewKeys;   // --view3d-keys KEYS: the 3D view's own keys pressed in the window, one every half a second
+    std::string view3dTest; // --view3d-test PREFIX: the last picture's View in 3D, from the front and turned (port/view3d.h)
     std::map<uint64_t, bool> sceneShots; // (--save-scene FRAME, --record-clip FRAME: the scene export at a frame)
     std::map<uint64_t, std::string> shots, windowShots, gpuWindowShots; // (--window-shot: the window's own pixels, as scaled)
     std::map<uint64_t, std::string> ramDumps;           // (--dump-ram FRAME:file: main RAM as the board holds it, for finding a game's facts)
@@ -821,6 +825,12 @@ int main(int argc, char **argv) {
             sceneShots[strtoull(argv[++i], nullptr, 0)] = false; // (checks: Save scene at this frame)
         } else if (a == "--record-clip" && i + 1 < argc) {
             sceneShots[strtoull(argv[++i], nullptr, 0)] = true; // (checks: Record clip from this frame)
+        } else if (a == "--play-3d") {
+            play3d = true;
+        } else if (a == "--view3d-keys" && i + 1 < argc) {
+            viewKeys = argv[++i]; // (checks, with a window: v View in 3D opened from the menu, else a key's own letter, or 1 Escape, 2 F12, 3 Tab)
+        } else if (a == "--view3d-test" && i + 1 < argc) {
+            view3dTest = argv[++i]; // (checks: PREFIX-front.png and others, and how long each took; no window needed)
         } else if (a == "--dump-ram" && i + 1 < argc) {
             const std::string v = argv[++i];
             ramDumps[strtoull(v.substr(0, v.find(':')).c_str(), nullptr, 0)] = v.substr(v.find(':') + 1);
@@ -1753,7 +1763,8 @@ int main(int argc, char **argv) {
     // The gadgets (port/gadgets.h): in the window layer's place while the touch controls show nothing.
     // layerStale: the gadgets'/side art's picture to be handed on at the next present; layerIsSideArt: what the layer shows now
     port::Gadgets gadgets;
-    bool layerStale = false, layerIsSideArt = false;
+    bool layerStale = false, layerIsSideArt = false, layerIn3d = false;
+    bool showing3d = false; // (the 3D view is what is being shown now)
     // Side art (port/side_art.h): in the window layer's place while the touch controls show nothing. Its pictures are in the
     // game's folder; made, where there are none for game.cfg's moments yet, by this program run again unseen
     port::SideArt sideArt;
@@ -1767,13 +1778,19 @@ int main(int argc, char **argv) {
     // own. SDL is shut down after the renderer has let go of its device: `hw` (and its renderer) was made before this
     // and so would be destroyed after it, once SDL_Quit had unloaded the Vulkan driver it calls (a crash at every
     // quit on Linux; Metal is never unloaded)
+    // View in 3D and Play in 3D (port/view3d.h): nothing of it is made or done until it is asked for
+    port::View3D view3d;
+    bool onlineNow = false; // (a match, or one waited for, as the loop last saw)
+    bool splitLearnt = false; // (hw.split has just learnt whose each palette is, unseen: takeScene)
     struct QuitSdl {
         Hw &hw;
+        port::View3D &view3d;
         ~QuitSdl() {
+            view3d.Release();
             hw.gpu.Shutdown();
             SDL_Quit();
         }
-    } quitSdl{hw};
+    } quitSdl{hw, view3d};
     const bool useGpu = hw.Init(preset.empty() ? window : nullptr, softwareOnly, checkVideo);
     SDL_Renderer *renderer = nullptr;
     SDL_Texture *texture = nullptr;
@@ -1867,6 +1884,7 @@ int main(int argc, char **argv) {
         return renderer != nullptr;
     };
     auto closePresenter = [&]() {
+        view3d.Release(); // (what it has on the GPU is the presenter's device's)
         shading.reset();
         shaderValues.clear();
         shaderRowsStale = true;
@@ -2053,6 +2071,9 @@ int main(int argc, char **argv) {
             touchW = tw;
             touchH = th;
         }
+        // (not beside the game in 3D, which has the whole window)
+        layerStale = layerStale || showing3d != layerIn3d;
+        layerIn3d = showing3d;
         // (the touch controls showing: theirs; the side art's otherwise, or none)
         if (!touchPicture.empty()) {
             if (touchChanged || layerIsSideArt) {
@@ -2063,8 +2084,10 @@ int main(int argc, char **argv) {
             return;
         }
         if (touchChanged || layerStale) {
-            layerIsSideArt = !gadgets.pixels.empty() || !sideArt.pixels.empty();
-            if (!sideArt.pixels.empty()) {
+            layerIsSideArt = !showing3d && (!gadgets.pixels.empty() || !sideArt.pixels.empty());
+            if (showing3d) {
+                setWindowLayer(nullptr, 0, 0, true);
+            } else if (!sideArt.pixels.empty()) {
                 // (the side art, and the gadgets over it where both are on: one layer, port/side_art.h's With)
                 setWindowLayer(sideArt.With(gadgets.pixels, gadgets.width, gadgets.height, true), sideArt.width, sideArt.height, true);
             } else {
@@ -2111,9 +2134,10 @@ int main(int argc, char **argv) {
         windowShotNow.clear();
     };
     // A picture made here (the software model's frame, the menu) shown; with a shader, not through it (the menu)
-    auto show = [&](const std::vector<uint32_t> &pixels, int w, int h) {
+    // (`in`: where in the window, if not the picture's own place)
+    auto show = [&](const std::vector<uint32_t> &pixels, int w, int h, const SDL_FRect *in = nullptr) {
         touchLayer();
-        const SDL_FRect to = place();
+        const SDL_FRect to = in ? *in : place();
         if (shading) {
             shading->Wait();
             shading->keepLast = !windowShotNow.empty();
@@ -2139,7 +2163,7 @@ int main(int argc, char **argv) {
         SDL_UpdateTexture(texture, nullptr, pixels.data(), w * 4);
         SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
         SDL_RenderClear(renderer);
-        if (rendererBackdrop) {
+        if (rendererBackdrop && !in) {
             if (backdropTextures.empty() || textureW != lastBackdropW || textureH != lastBackdropH || backdropStrength != lastBackdropStrength) {
                 for (SDL_Texture *t : backdropTextures) {
                     SDL_DestroyTexture(t);
@@ -2661,6 +2685,14 @@ int main(int argc, char **argv) {
     const recomp::MenuCommand folderRow{kScenePage, "Show scenes folder",
                                         "Opens exports/scenes beside your saves, where Save scene and Record clip write, in your file "
                                         "manager."};
+    const recomp::MenuCommand viewRow{kScenePage, "View in 3D",
+                                      "The picture as it is now as flat cut-outs at their own depths, to turn, pull apart and "
+                                      "photograph, here in the game's window. The game waits. Not online."};
+    const recomp::MenuCommand playRow{kScenePage, "Play in 3D",
+                                      "The game played as flat cut-outs at their own depths, seen a little from one side, the health "
+                                      "bars kept flat where the game tells them apart. To choose the angle, View in 3D, then Start or "
+                                      "P. Only the picture is changed. Not online."};
+    const recomp::MenuCommand flatRow{kScenePage, "Stop playing in 3D", "The game's own flat picture again."};
     // (the Capture tab's, after the scene's, where the game has side art and the system can run this program again: port/side_art.h)
     const recomp::MenuCommand exportRow{kScenePage, "Export pictures",
                                         "Writes the game's pictures (its title, illustrations and the like, as Side art has them) as PNG "
@@ -2706,7 +2738,7 @@ int main(int argc, char **argv) {
     const bool hasPictures = !sideArtPlan.moments.empty();
 #endif
     bool hostWanted = false, hostRowStop = false;
-    int firstGameCommand = 0, replayCommand = -1, sceneCommand = -1, picturesCommand = -1, crtCommand = -1;
+    int firstGameCommand = 0, replayCommand = -1, view3dCommand = -1, sceneCommand = -1, picturesCommand = -1, crtCommand = -1;
     int videoCommand = -1;
     int buttonSetupCommand = -1;
     bool buttonSetupAsked = false; // (the Game page's Set up buttons, opened at the loop's next turn)
@@ -2775,6 +2807,9 @@ int main(int argc, char **argv) {
 #ifndef __ANDROID__
         menuConfig.commands.push_back(videoFolderRow); // (a phone has no file manager to show it in)
 #endif
+        view3dCommand = static_cast<int>(menuConfig.commands.size());
+        menuConfig.commands.push_back(viewRow);
+        menuConfig.commands.push_back(view3d.Playing() ? flatRow : playRow);
         sceneCommand = static_cast<int>(menuConfig.commands.size());
         menuConfig.commands.push_back(sceneRow);
         menuConfig.commands.push_back(clipRow);
@@ -3487,6 +3522,25 @@ int main(int argc, char **argv) {
             say("SCREENSHOT NOT SAVED");
         }
     };
+    // (a photo of the 3D view, beside the screenshots; what to say of it)
+    view3d.photo = [&](const std::vector<uint32_t> &pixels, int w, int h) {
+        namespace fs = std::filesystem;
+        const std::string folder = (savesFolder.empty() ? std::string(".") : savesFolder) + "/screenshots/";
+        std::error_code error;
+        fs::create_directories(port::TextPath(folder), error);
+        char stamp[32] = "";
+        const std::time_t now = std::time(nullptr);
+        if (const std::tm *local = std::localtime(&now)) {
+            std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H.%M.%S", local);
+        }
+        const std::string base = gameId + " " + stamp + " 3D";
+        std::string name = base;
+        for (int n = 2; fs::exists(port::TextPath(folder + name + ".png"), error); n++) {
+            name = base + " " + std::to_string(n);
+        }
+        const bool saved = WritePng((folder + name + ".png").c_str(), pixels.data(), static_cast<uint32_t>(w), static_cast<uint32_t>(h));
+        return saved ? "screenshots/" + name + ".png" : std::string(recomp::Tr("SCREENSHOT NOT SAVED"));
+    };
     // The game's last picture, left in its folder beside settings.ini when it is quit from the menu: the launcher's tile for
     // it (picture.png, recomp-common/launcher). Not from a test's run, nor a start that went straight back out
     auto keepPicture = [&]() {
@@ -3786,7 +3840,9 @@ int main(int argc, char **argv) {
         say(saved ? "REPLAY SAVED  videos/" + leafName(path) : std::string("REPLAY NOT SAVED"));
     };
     // The frame shown taken apart (a clip's, its lines kept as it was drawn: NeoVideo::keepShown)
-    auto takeShown = [&](port::Scene &scene) {
+    // (`view`: for the 3D view: the sides the window leaves out left out, and `words` false: without the port's writing,
+    // which Play in 3D shows by itself)
+    auto takeShown = [&](port::Scene &scene, bool view = false, bool written = true) {
         const bool wide = wideNow();
         if (!hw.TakeScene(scene, wide)) {
             return false;
@@ -3822,6 +3878,9 @@ int main(int argc, char **argv) {
                 scene.boxes.push_back(box);
             }
         }
+        if (view && !wide) {
+            port::CropScene(scene, cropNow());
+        }
         port::TurnScene(scene, turnNow());
         float sw = 0, sh = 0;
         shapeNow(sw, sh);
@@ -3847,7 +3906,7 @@ int main(int argc, char **argv) {
             }
             scene.overlays.push_back(std::move(boxes));
         }
-        if (hud.Any()) {
+        if (written && hud.Any()) {
             port::SceneLayer words;
             words.name = "overlay-hud";
             words.board = "overlay";
@@ -3864,7 +3923,7 @@ int main(int argc, char **argv) {
     // A scene when one is asked for. Nothing is kept for it as the game is played: the board is set aside, its next frame
     // run unseen and unheard with the controls as they are and that one taken apart, and the board put back as it was. In
     // a fight some frames more are run first, the same way, to learn whose each palette is
-    auto takeScene = [&](port::Scene &scene) {
+    auto takeScene = [&](port::Scene &scene, bool view = false) {
         const uint32_t held[3] = {board->inputs[0], board->inputs[1], board->system};
         const uint32_t *forcedBefore = controls.forced;
         const bool soundHeld = board->sound.held, readBefore = controls.readThisFrame, lateBefore = board->frameLate;
@@ -3912,10 +3971,71 @@ int main(int argc, char **argv) {
             if (fight) {
                 look();
             }
-            taken = takeShown(scene);
+            taken = takeShown(scene, view);
             return false;
         });
+        splitLearnt = taken;
         return taken;
+    };
+    auto openView3d = [&]() {
+        port::Scene now;
+        if (!takeScene(now, true)) {
+            menu.Note("There is no picture to take apart yet.");
+            return;
+        }
+        view3d.Open(std::move(now));
+    };
+    // (whose each palette is learnt first, unseen, as for a scene saved; then on as it is played)
+    auto playIn3d = [&](bool on) {
+        if (!on) {
+            view3d.Stop();
+            return;
+        }
+        const bool asIs = view3d.IsOpen() || view3d.Playing(); // (from the view: its scene and its camera)
+        view3d.Play();
+        port::Scene now;
+        if (!asIs && takeScene(now, true)) {
+            view3d.SetScene(std::move(now));
+        }
+    };
+    // What the 3D view shows, in the whole window: in the GPU presenter's own frame, else (a shader preset's OpenGL window,
+    // SDL's renderer) drawn on a device of its own and shown as a picture. False: it could not be drawn (View3D::Error)
+    std::vector<uint32_t> view3dPixels;
+    auto show3d = [&]() {
+        int w = 0, h = 0;
+        SDL_GetWindowSizeInPixels(window, &w, &h);
+        if (w <= 0 || h <= 0) {
+            return true;
+        }
+        const SDL_FRect at = place(), whole{0, 0, static_cast<float>(w), static_cast<float>(h)};
+        showing3d = true;
+        struct Done {
+            bool &showing;
+            ~Done() { showing = false; }
+        } done{showing3d};
+        SDL_GPUDevice *const device = useGpu && !shading ? hw.gpu.Device() : nullptr;
+        view3d.TakePhoto(device, w, h, at);
+        if (device && !windowShotNow.empty()) { // (--window-shot: as the window has it, a hidden one too)
+            if (view3d.Picture(device, w, h, at, true, view3dPixels)) {
+                WritePng(windowShotNow.c_str(), view3dPixels.data(), static_cast<uint32_t>(w), static_cast<uint32_t>(h));
+            }
+            windowShotNow.clear();
+        }
+        if (!device) {
+            if (!view3d.Picture(nullptr, w, h, at, true, view3dPixels)) {
+                return false;
+            }
+            show(view3dPixels, w, h, &whole);
+            return true;
+        }
+        touchLayer();
+        bool good = true;
+        hw.gpu.PresentDrawn([&](SDL_GPUCommandBuffer *commands) {
+            SDL_GPUTexture *drawn = view3d.Draw(commands, device, w, h, at);
+            good = drawn != nullptr;
+            return drawn;
+        });
+        return good;
     };
     auto saveScene = [&]() {
         port::Scene scene;
@@ -4177,8 +4297,16 @@ int main(int argc, char **argv) {
                 recordVideo();
             } else if (chosen.id == videoCommand + 1) {
                 saveInstant();
-            } else if (chosen.id == videoCommand + 2 && videoCommand + 2 < sceneCommand) {
+            } else if (chosen.id == videoCommand + 2 && videoCommand + 2 < view3dCommand) {
                 showFolder(videosFolder());
+            } else if ((chosen.id == view3dCommand || chosen.id == view3dCommand + 1) && onlineNow) {
+                menu.Note("Not during an online match."); // (the game goes on there: it cannot wait)
+                return;
+            } else if (chosen.id == view3dCommand) {
+                openView3d(); // (over the menu, which stays open: back to it after)
+                return;
+            } else if (chosen.id == view3dCommand + 1) {
+                playIn3d(!view3d.Playing());
             } else if (chosen.id == sceneCommand) {
                 saveScene();
             } else if (chosen.id == sceneCommand + 1) {
@@ -5466,7 +5594,27 @@ int main(int argc, char **argv) {
             }
         }
     };
+    unsigned words3d = 0;
+    std::vector<uint32_t> words3dPixels;
     auto presentPicture = [&]() {
+        if (view3d.Playing() && view3d.HasScene() && !net) {
+            // (Play in 3D: the frame's scene, taken as it was run, and the port's writing flat over it)
+            if (!hud.Any()) {
+                view3d.SetWords(nullptr, 0, 0);
+                words3d = 0;
+            } else if (words3d != hud.Drawings()) {
+                words3d = hud.Drawings();
+                hud.WordsPicture(words3dPixels, true);
+                view3d.SetWords(words3dPixels.data(), hud.width, hud.height);
+            }
+            view3d.Step(false);
+            if (show3d()) {
+                return;
+            }
+            fprintf(stderr, "Play in 3D: %s\n", view3d.Error().c_str());
+            playIn3d(false);
+            say(recomp::Tr("This graphics driver can't draw it."));
+        }
         if (wideNow()) {
             if (shading) {
                 touchLayer();
@@ -5989,7 +6137,15 @@ int main(int argc, char **argv) {
     };
     // The mouse pointer hidden while it is still (recomp-common's idle_cursor.h), and kept while something takes the mouse
     recomp::sdl::IdleMouse idleMouse;
+    if (play3d) {
+        playIn3d(true);
+    }
     while (running) {
+        onlineNow = net != nullptr;
+        if (view3d.Playing() && net) {
+            playIn3d(false); // (not in an online match)
+        }
+        const bool viewWasOpen = view3d.IsOpen(); // (what closes it is not also a press in the menu under it)
         idleMouse.Frame(menu.IsOpen() || buttonSetup.IsOpen() || crtPicture.IsOpen() || (net && (netScreen.MenuOpen() || netScreen.Typing())));
         if (matches.recording && matches.made.online && (!netOn || net.get() != matchNet)) {
             matchFinish(); // (the online session is over: its match kept)
@@ -6032,6 +6188,33 @@ int main(int argc, char **argv) {
             shaderSettingsRows();
             menu.Configure(menuConfig);
         }
+        // (--view3d-keys: as if typed, through the window's own events)
+        if (static uint64_t viewKeyAt = SDL_GetTicks() + 1500; !viewKeys.empty() && SDL_GetTicks() >= viewKeyAt) {
+            const char key = viewKeys.front();
+            viewKeys.erase(0, 1);
+            viewKeyAt = SDL_GetTicks() + 500;
+            fprintf(stderr, "view3d-keys: %c, frame %llu, menu %d, view %d, playing %d\n", key, static_cast<unsigned long long>(frameCount),
+                    menu.IsOpen(), view3d.IsOpen(), view3d.Playing());
+            if (key == 'v' || key == 'l') {
+                openMenu();
+                recomp::Menu::Chosen row;
+                row.id = view3dCommand + (key == 'l'); // (l: Play in 3D's own row)
+                row.kind = recomp::Menu::Chosen::Command;
+                handleChosen(row);
+            } else if (key != '.') {
+                SDL_Event press{};
+                press.type = SDL_EVENT_KEY_DOWN;
+                press.key.windowID = SDL_GetWindowID(window);
+                press.key.scancode = key == '1' ? SDL_SCANCODE_ESCAPE : key == '2' ? SDL_SCANCODE_F12 : key == '3' ? SDL_SCANCODE_TAB
+                                   : static_cast<SDL_Scancode>(SDL_SCANCODE_A + (key - 'a'));
+                press.key.key = SDL_GetKeyFromScancode(press.key.scancode, SDL_KMOD_NONE, false);
+                press.key.down = true;
+                SDL_PushEvent(&press);
+                press.type = SDL_EVENT_KEY_UP;
+                press.key.down = false;
+                SDL_PushEvent(&press);
+            }
+        }
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             idleMouse.Event(e);
@@ -6060,6 +6243,13 @@ int main(int argc, char **argv) {
             }
             if (buttonSetup.IsOpen() && buttonSetupEvent(e)) {
                 continue; // (Set up buttons: every key and gamepad event its own until it closes)
+            }
+            if (view3d.IsOpen() && view3d.Event(e, window)) {
+                if (view3d.TakePlay()) {
+                    playIn3d(true);
+                    menu.Close(); // (what is held is not the game's until let go: MenuClosed)
+                }
+                continue;
             }
             if (touch.Event(e)) {
                 continue; // (a finger: the touch controls')
@@ -6188,7 +6378,7 @@ int main(int argc, char **argv) {
         // open it and close it; in it, what is newly pressed, and the arrows again and again while held
         if (!net) {
             // (the touch controls' Menu opens it, and closes it)
-            if (buttonSetup.IsOpen()) {
+            if (buttonSetup.IsOpen() || view3d.IsOpen() || viewWasOpen) {
                 menuRepeat.Step(menuHeld()); // (the panel has its own buttons: the menu's are not asked, nor its chord)
             } else if (touch.TakeMenuPress()) {
                 toggleMenu();
@@ -6589,11 +6779,27 @@ int main(int argc, char **argv) {
             arcade.Menu();
             continue;
         }
+        if (view3d.IsOpen() && (!menu.IsOpen() || net)) {
+            view3d.Close(); // (the menu closed under it: its key, say)
+        }
         if (menu.IsOpen()) {
             controls.menuHeld[0] = heldBefore[0];
             controls.menuHeld[1] = heldBefore[1];
             menuWasOpen = true;
             rewindResumeAt = 0; // (the menu's own countdown, if it has one, is the only one after it)
+            if (view3d.IsOpen()) { // (View in 3D, in the menu's place while it is open)
+                view3d.Step();
+                if (!show3d()) {
+                    fprintf(stderr, "View in 3D: %s\n", view3d.Error().c_str());
+                    view3d.Close();
+                    menu.Note("This graphics driver can't draw it.");
+                }
+                SDL_Delay(4);
+                next = std::chrono::steady_clock::now();
+                arcade.Menu();
+                pauseShown = !paused;
+                continue;
+            }
             if (buttonSetup.IsOpen()) {
                 drawSetup();
             } else {
@@ -7455,22 +7661,32 @@ int main(int argc, char **argv) {
             }
         }
 
-        // (a scene clip's frame: the picture as shown, run-ahead's too, taken apart; and what the clip's writers say)
-        if (sceneExport.Recording()) {
+        // (a scene clip's frame, or Play in 3D's: the picture as shown, run-ahead's too, taken apart, and whose each palette
+        // is learnt as the game goes on; and what the clip's writers say)
+        if (sceneExport.Recording() || view3d.Playing()) {
             if (ThisGame().round && ThisGame().hitBoxes) {
                 hw.split.Watch(board->video, ShownHitBoxes(*board));
             }
-            port::Scene scene;
-            if (takeShown(scene)) {
-                sceneExport.Frame(std::move(scene));
-            } else {
-                sceneExport.Missed();
+            if (sceneExport.Recording()) {
+                port::Scene scene;
+                if (takeShown(scene)) {
+                    sceneExport.Frame(std::move(scene));
+                } else {
+                    sceneExport.Missed();
+                }
+            }
+            if (port::Scene scene; view3d.Playing() && takeShown(scene, true, false)) {
+                view3d.SetScene(std::move(scene));
             }
         }
-        if (board->video.keepShown != sceneExport.Recording()) { // (what a clip needs kept: only while one is recorded)
-            board->video.keepShown = sceneExport.Recording();
+        if (const bool keep = sceneExport.Recording() || view3d.Playing(); board->video.keepShown != keep) {
+            // (what they need kept: only while a clip is recorded or the game is played in 3D)
+            board->video.keepShown = keep;
             board->video.shown = {};
-            hw.split = {};
+            if (!keep || !splitLearnt) {
+                hw.split = {};
+            }
+            splitLearnt = false;
         }
         if (std::string said; sceneExport.TakeSaid(said)) {
             say(said);
@@ -7496,7 +7712,7 @@ int main(int argc, char **argv) {
         if (const auto it = gpuWindowShots.find(frameCount); it != gpuWindowShots.end() && useGpu && !shading) {
             hw.gpu.SetWindowShot(it->second);
         }
-        if (useGpu && !shading && !windowShotNow.empty()) {
+        if (useGpu && !shading && !windowShotNow.empty() && !(view3d.Playing() && view3d.HasScene())) {
             int shotW = 0, shotH = 0;
             canvasSize(shotW, shotH);
             if (wideNow()) {
@@ -8023,6 +8239,78 @@ int main(int argc, char **argv) {
     if (early.frames) {
         fprintf(stderr, "early frame: %llu frames started early by a press (%llu amended)\n",
                 static_cast<unsigned long long>(early.frames), static_cast<unsigned long long>(early.agains));
+    }
+    if (!view3dTest.empty()) {
+        // (from the front, which is to be the game's own picture; turned, by parts and by the board's layers; with the
+        // list; and as played. How long each took is on stderr)
+        const SDL_FRect at = place();
+        int w = 0, h = 0;
+        SDL_GetWindowSizeInPixels(window, &w, &h);
+        const auto ms = [](uint64_t from) { return static_cast<double>(SDL_GetTicksNS() - from) / 1e6; };
+        view3d.Stop();
+        port::Scene scene;
+        uint64_t from = SDL_GetTicksNS();
+        bool good = takeScene(scene, true);
+        fprintf(stderr, "view3d: scene taken in %.2f ms, %zu layers, %zu parts\n", ms(from), scene.layers.size(), scene.parts.size());
+        // (the port's own writing is not the game's picture)
+        std::erase_if(scene.overlays, [](const port::SceneLayer &layer) { return layer.name == "overlay-hud" || layer.name == "overlay-boxes"; });
+        const port::Scene kept = scene;
+        // (from the front: each of the game's pixels, at its middle, against the picture)
+        const auto wrong = [&](const std::vector<uint32_t> &front) {
+            size_t count = 0;
+            for (int y = 0; y < kept.height; y++) {
+                for (int x = 0; x < kept.width; x++) {
+                    const int wx = static_cast<int>(at.x + (static_cast<float>(x) + 0.5f) * at.w / static_cast<float>(kept.width));
+                    const int wy = static_cast<int>(at.y + (static_cast<float>(y) + 0.5f) * at.h / static_cast<float>(kept.height));
+                    const uint32_t a = kept.picture[static_cast<size_t>(y) * kept.width + x], b = front[static_cast<size_t>(wy) * w + wx];
+                    bool off = false;
+                    for (int shift = 0; shift < 24; shift += 8) {
+                        off = off || std::abs(static_cast<int>((a >> shift) & 0xFF) - static_cast<int>((b >> shift) & 0xFF)) > 2;
+                    }
+                    count += off;
+                }
+            }
+            return count;
+        };
+        if (good) {
+            view3d.Open(std::move(scene));
+        }
+        const struct {
+            const char *name;
+            float yaw, pitch, spread;
+            bool parts, list;
+        } kShots[] = {{"front", 0, 0, 1, true, false},
+                      {"front-layers", 0, 0, 1, false, false},
+                      {"parts", 0.6f, -0.25f, 1.5f, true, false},
+                      {"layers", -0.6f, -0.25f, 1.5f, false, false},
+                      {"list", 0.42f, -0.16f, 1, true, true}};
+        std::vector<uint32_t> drawn;
+        for (const auto &shot : kShots) {
+            view3d.Place(shot.yaw, shot.pitch, shot.spread, shot.parts);
+            from = SDL_GetTicksNS();
+            good = good && view3d.Picture(nullptr, w, h, at, shot.list, drawn);
+            fprintf(stderr, "view3d: %s drawn in %.2f ms\n", shot.name, ms(from));
+            if (good && shot.yaw == 0) {
+                fprintf(stderr, "view3d: %s: %zu of the picture's %zu pixels are not the game's\n", shot.name, wrong(drawn), kept.picture.size());
+            }
+            good = good && WritePng((view3dTest + "-" + shot.name + ".png").c_str(), drawn.data(), static_cast<uint32_t>(w), static_cast<uint32_t>(h));
+        }
+        view3d.Place(0.28f, -0.12f, 1, true);
+        view3d.Play();
+        double best = 1e9;
+        for (int n = 0; n < 10 && good; n++) {
+            port::Scene again = kept;
+            from = SDL_GetTicksNS();
+            view3d.SetScene(std::move(again));
+            good = view3d.Picture(nullptr, w, h, at, true, drawn);
+            best = std::min(best, ms(from));
+        }
+        fprintf(stderr, "view3d: as played, a frame drawn in %.2f ms (read back too)\n", best);
+        good = good && WritePng((view3dTest + "-play.png").c_str(), drawn.data(), static_cast<uint32_t>(w), static_cast<uint32_t>(h));
+        view3d.Stop();
+        if (!good) {
+            fprintf(stderr, "--view3d-test: %s\n", view3d.Error().empty() ? "no scene" : view3d.Error().c_str());
+        }
     }
     arcade.Close(); // (the desktop's mode as it was)
     sceneExport.StopClip(true); // (a scene clip still recording: its frames so far kept, its writers done before the end)

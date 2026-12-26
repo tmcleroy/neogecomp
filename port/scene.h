@@ -91,6 +91,8 @@ struct Scene {
 
 // The scene turned `degrees` clockwise (the board's picture to the picture as shown: port/main.cpp's TurnTo)
 void TurnScene(Scene &scene, int degrees);
+// `side` columns taken off each side of the picture and its layers (the overscan the window doesn't show)
+void CropScene(Scene &scene, int side);
 
 class SceneExport {
 public:

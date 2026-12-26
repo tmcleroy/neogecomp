@@ -776,4 +776,18 @@ void GpuBase::PresentPicture(const uint32_t *pixels, int width, int height, cons
     Present(m_picturePipeline, m_picture, nullptr, to, false);
 }
 
+void GpuBase::PresentDrawn(const std::function<SDL_GPUTexture *(SDL_GPUCommandBuffer *)> &draw) {
+    SDL_GPUCommandBuffer *cmd = SDL_AcquireGPUCommandBuffer(m_device);
+    SDL_GPUTexture *swapchain = nullptr;
+    Uint32 sw = 0, sh = 0;
+    if (m_window && AcquireSwapchain(cmd, &swapchain, &sw, &sh) && swapchain) {
+        if (SDL_GPUTexture *drawn = draw(cmd)) {
+            const SDL_FRect whole{0, 0, static_cast<float>(sw), static_cast<float>(sh)};
+            m_bdShown = nullptr;
+            Draw(cmd, swapchain, true, m_picturePipeline, drawn, nullptr, &whole, false, &whole);
+        }
+    }
+    EndFrame(cmd);
+}
+
 } // namespace neogecomp
