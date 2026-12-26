@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Build: the CMake project can be included as a subdirectory (`NEOGECOMP_ROOT`), and a parent's `SDL3::SDL3` target is
+  accepted when it already made one.
 - **Colour editor** in ten fighting games (Alternative modes): Breakers Revenge, Garou, KOF '97, '98 and 2002, The Last Blade 2,
   Matrimelee, Samurai Shodown II and V Special, and Waku Waku 7: point at a colour on the character and slide it, and its
   shades with it, to another. A set for each button, presets, random colours, undo, and files to share. Your colours are used in
