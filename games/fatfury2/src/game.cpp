@@ -3,6 +3,7 @@
 // Fatal Fury 2. Addresses checked in two-player RAM traces and against the
 // program's tests. Leads: Dammit's Garou hitbox viewer and peon2's training mode.
 // The packed word at +88 holds the count and first index in a list of six-byte records.
+#include "colour_parts.h"
 #include "../../../runtime/fight.h"
 #include "../../../runtime/fury2_model.h"
 #include "../../../runtime/native68k.h"
@@ -165,6 +166,11 @@ namespace {
     fight::Facts GameFacts() {
         fight::Facts f;
         f.model = &Model();
+        // The characters' colours: all on the board all the time; player 2's are 40 after player 1's
+        static const colours::Description colours = colours::Standing<fatfury2::kColourParts,
+            [](uint8_t palette, [[maybe_unused]] int set) { return static_cast<uint8_t>(palette + 0x40 * set); },
+            [](uint8_t palette) { return 0x038000 + 32u * palette; }>({"Player 1", "Player 2"});
+        f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t = fight::FuryStages<kP1, kStage, kCamera, 80, 240>();
             // (the stage's palettes are 60 to 7F, its barrels' and passers-by's 58 to 5F and 4F; the fighters' 40 on and 80 on, 52 their shadows')

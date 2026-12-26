@@ -3,6 +3,7 @@
 // Fatal Fury: King of Fighters. Addresses checked in two-player RAM traces and against the
 // program's tests. Leads: Dammit's Garou hitbox viewer and peon2's training mode.
 // Two human slots and one CPU slot. Each collision list begins with a count.
+#include "colour_parts.h"
 #include "../../../runtime/fight.h"
 #include "../../../runtime/model.h"
 #include "../../../runtime/native68k.h"
@@ -263,6 +264,11 @@ namespace {
     fight::Facts GameFacts() {
         fight::Facts f;
         f.model = &Model();
+        // The characters' colours: all on the board all the time, the same on both sides
+        static const colours::Description colours = colours::Standing<fatfury1::kColourParts,
+            [](uint8_t palette, [[maybe_unused]] int set) { return palette; },
+            [](uint8_t palette) { return 0x03276C + 32u * palette; }>({"Game's"});
+        f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t;
             // (the stage's planes are the sprites up to 160; its people after them are of palettes from 4A on, the fighters of 30 to

@@ -350,9 +350,7 @@ namespace {
         if (SourceOf(ui.pickX, ui.pickY, x, y) && entries.size() == static_cast<size_t>(kWidth) * kHeight) {
             if (const int entry = entries[static_cast<size_t>(y) * kWidth + x]) {
                 // (any of the team's, where all of it is loaded: the same character each time)
-                const colours::Description &c = colours::TheDescription();
-                const int own = entry - c.firstPalette[0] * colours::kInRow;
-                colour_editor::Point(b, c.places > 1 && own >= 0 && own < c.places * c.placeSize * colours::kInRow ? own % (c.placeSize * colours::kInRow) : own);
+                colour_editor::Point(b, colours::EntryOf(entry));
             }
         }
     }

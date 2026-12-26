@@ -5,6 +5,7 @@
 # another. The game must have the set the facts say is that button's on the board, palette for palette (a set of the ROM's
 # read wrongly, a palette the game puts something else in, a button taken for another), for both sides.
 #   tools/check_colours.sh ROMS HEADLESS CHARACTERS [BUTTONS]
+# (POKE="0:14000:106BE3:%02x": the character written there in those frames, for a game whose select the match does not steer)
 # (BUTTONS: which, "0 1 2 3"; 3=1: the fourth button, for the second set; FIRST=n: so many presses of A before, through the menus; JOBS=n at a time, 4; OUT=folder: a picture of each kept there, red and blue swapped)
 cd "$(dirname "$0")/.." || exit 1
 ROMS=${1:?usage: tools/check_colours.sh ROMS HEADLESS CHARACTERS [BUTTONS]}
@@ -16,10 +17,10 @@ trap 'rm -rf "$out"' EXIT
 # (the select screen's clock let run, where the game has one held in training: some have a screen after it that waits for it)
 CLOCK="--feature select_time=2"
 "$RUN" --roms "$ROMS" $CLOCK --frames 1 2>&1 | grep -q "no feature" && CLOCK=
-export ROMS RUN out OUT FIRST FRAMES CLOCK
+export ROMS RUN out OUT FIRST FRAMES CLOCK POKE
 cat > "$out/one.sh" <<'ONE'
 c=$1 n=${2%=*} set=${2#*=} at="$out/$1-${2%=*}"
-"$RUN" --roms "$ROMS" --features --training --match "$c:0:$at.st" --match-button "$n:${FIRST:-0}" --frames ${FRAMES:-20000} $CLOCK --saves "$at" > "$at.log" 2>&1
+"$RUN" --roms "$ROMS" --features --training --match "$c:0:$at.st" --match-button "$n:${FIRST:-0}" --frames ${FRAMES:-20000} $CLOCK --saves "$at" ${POKE:+--poke $(printf "$POKE" "$c")} > "$at.log" 2>&1
 f=$(sed -n 's/^match: \([0-9]*\) .*/\1/p' "$at.log")
 [ -n "$f" ] || { echo "character $c button $n: FAIL (no match)"; exit 0; }
 [ -z "$OUT" ] || shot="--shot $((f + 100)):$OUT/$c-$n.png"

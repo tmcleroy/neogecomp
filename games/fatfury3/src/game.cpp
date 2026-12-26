@@ -3,6 +3,7 @@
 // Fatal Fury 3. Addresses checked in two-player RAM traces and against the
 // program's tests. Leads: Dammit's Garou hitbox viewer and peon2's training mode.
 // EFFE compares five-byte records in the first bank, from each object's list.
+#include "colour_parts.h"
 #include "../../../runtime/fight.h"
 #include "../../../runtime/fury_model.h"
 #include "../../../runtime/native68k.h"
@@ -162,6 +163,12 @@ namespace {
     fight::Facts GameFacts() {
         fight::Facts f;
         f.model = &Model();
+        // The characters' colours: all on the board all the time, four for each fighter from 10 on (the first two of them used, by side), then what
+        // they throw
+        static const colours::Description colours = colours::Standing<fatfury3::kColourParts,
+            [](uint8_t palette, [[maybe_unused]] int set) { return static_cast<uint8_t>(palette + (palette < 0x44 ? set : 0)); },
+            [](uint8_t palette) { return 0x0D0000 + 32u * palette; }>({"Player 1", "Player 2"});
+        f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t = fight::FuryStages<kP1, kStage, kCamera, 80, 240, 0x100A20>();
             // (the stage's palettes are 70 to DF; the fighters' below, EA their shadows', ED and EE their dust's)

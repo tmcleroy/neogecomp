@@ -55,6 +55,40 @@ inline std::vector<Description::Part> PartsOf(const Seen &seen, uint64_t rows, c
     return PartsOf(std::move(uses), rows, b, character);
 }
 
+// A game that has every character's palettes on the board all the time: `Table`, which are each character's in its first set;
+// InSet, which one is in a palette's place in another set; At, where a palette of the board is in the program; Kept, the bits
+// of a colour the game puts on the board (one of them leaves out the finest)
+template <const Seen &Table, uint8_t (*InSet)(uint8_t palette, int set), uint32_t (*At)(uint8_t palette), uint16_t Kept = 0xFFFF>
+Description Standing(std::vector<const char *> sets) {
+    Description c;
+    c.sets = std::move(sets);
+    c.boardPalette = [](int character, int set, int row) {
+        const auto &of = Table[static_cast<size_t>(character)];
+        return row < static_cast<int>(of.size()) ? InSet(of[static_cast<size_t>(row)].row, set) : uint8_t{0};
+    };
+    c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+        const auto &of = Table[static_cast<size_t>(character)];
+        if (row >= static_cast<int>(of.size()) || !InProgram(b, At(InSet(of[static_cast<size_t>(row)].row, set)), out)) {
+            return false;
+        }
+        std::for_each_n(out, kInRow, [](uint16_t &colour) { colour &= Kept; });
+        return true;
+    };
+    size_t most = 0;
+    for (const auto &of : Table) {
+        most = std::max(most, of.size());
+    }
+    c.rows = (uint64_t{1} << most) - 1;
+    c.parts = [](const Board &, int character) {
+        std::vector<Description::Part> parts;
+        for (const Description::Part &p : Table[static_cast<size_t>(character)]) {
+            parts.push_back({static_cast<uint8_t>(parts.size()), static_cast<int16_t>(parts.empty() ? -1 : p.animation)});
+        }
+        return parts;
+    };
+    return c;
+}
+
 // `count` adds a frame's tiles; `description`: of the model viewer, of the game's; `rows`: Description::rows
 template <class Count>
 std::vector<Description::Part> PartsOf(const model::Description &description, uint64_t rows, const Board &b, int character, const Count &count) {

@@ -7,6 +7,7 @@
 // frames (one table for all of them), and it has no power gauge.
 #include "../../../runtime/fight.h"
 #include "../../../runtime/native68k.h"
+#include "colour_parts.h"
 #include "model_facts.h"
 #include "songs.h"
 
@@ -301,6 +302,15 @@ namespace {
             }
         };
         f.model = &karnovr::Model();
+        // The characters' colours: all on the board all the time, the fighters' from 40 on and, in their second colours, from 50 on
+        static const colours::Description colours = [] {
+            colours::Description c = colours::Standing<karnovr::kColourParts,
+            [](uint8_t palette, [[maybe_unused]] int set) { return static_cast<uint8_t>(palette + (set && palette >= 0x40 ? 0x10 : 0)); },
+            [](uint8_t palette) { return 0x065000 + 32u * palette; }>({"A", "D"});
+            c.setsOf = [](int character) { return character == 13 ? 1 : 2; }; // (Ox)
+            return c;
+        }();
+        f.colours = &colours;
         // Its stages in the other games' fights, and theirs in its own (runtime/guest.h)
         static const guest::Stages stages = [] {
             guest::Stages t;
