@@ -828,7 +828,7 @@ int main(int argc, char **argv) {
         } else if (a == "--play-3d") {
             play3d = true;
         } else if (a == "--view3d-keys" && i + 1 < argc) {
-            viewKeys = argv[++i]; // (checks, with a window: v View in 3D opened from the menu, else a key's own letter, or 1 Escape, 2 F12, 3 Tab)
+            viewKeys = argv[++i]; // (checks, with a window: v View in 3D opened from the menu, else a key's own letter, or 1 Escape, 2 F12, 3 Tab, 5 F5, 9 F9)
         } else if (a == "--view3d-test" && i + 1 < argc) {
             view3dTest = argv[++i]; // (checks: PREFIX-front.png and others, and how long each took; no window needed)
         } else if (a == "--dump-ram" && i + 1 < argc) {
@@ -6143,7 +6143,8 @@ int main(int argc, char **argv) {
     while (running) {
         onlineNow = net != nullptr;
         if (view3d.Playing() && net) {
-            playIn3d(false); // (not in an online match)
+            playIn3d(false); // (not in an online match, nor while one hosted from the menu is waited for)
+            fprintf(stderr, "Play in 3D: ended, online\n");
         }
         const bool viewWasOpen = view3d.IsOpen(); // (what closes it is not also a press in the menu under it)
         idleMouse.Frame(menu.IsOpen() || buttonSetup.IsOpen() || crtPicture.IsOpen() || (net && (netScreen.MenuOpen() || netScreen.Typing())));
@@ -6206,6 +6207,7 @@ int main(int argc, char **argv) {
                 press.type = SDL_EVENT_KEY_DOWN;
                 press.key.windowID = SDL_GetWindowID(window);
                 press.key.scancode = key == '1' ? SDL_SCANCODE_ESCAPE : key == '2' ? SDL_SCANCODE_F12 : key == '3' ? SDL_SCANCODE_TAB
+                                   : key == '5' ? SDL_SCANCODE_F5 : key == '9' ? SDL_SCANCODE_F9
                                    : static_cast<SDL_Scancode>(SDL_SCANCODE_A + (key - 'a'));
                 press.key.key = SDL_GetKeyFromScancode(press.key.scancode, SDL_KMOD_NONE, false);
                 press.key.down = true;
