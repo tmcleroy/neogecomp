@@ -460,7 +460,8 @@ Which set a side has is said in one of three ways:
 - No `loaded`: the set is told by the palettes on the board, with `who` (the side's character, from RAM) for sets that two
   characters have alike (`runtime/samsho_model.h`). A team loaded at once has `places` and `placeSize` (KOF 2003).
 - `boardPalette`: a game with every character's palettes on the board all the time, each at its own place. Which are drawn says who
-  is there and in which set (`colours::Standing`, `games/karnovr`). Look at a match of two alike for what the second one has.
+  is there and in which set (`colours::Standing`, `games/karnovr`). Look at a match of two alike for what the second one has,
+  and at every stage: a darker one may have palettes of its own (`darkPalette`, `games/fatfury3`).
 
 The parts come from `colours::PartsOf` (`runtime/colour_parts.h`), given how many tiles of each palette an animation's frame has, which
 the picture's own data says: each palette is then shown by the animation that has the most of it.

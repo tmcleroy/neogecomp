@@ -18,7 +18,7 @@ with their descriptions. Online, the host's choices of the ones that change play
 | Sound | Sound filter |
 | Online | Ping, Input delay, Network stats, Hide names, Set format (first to 3, 5 or 10), Hide win streak |
 | Video | Video size, Replay length |
-| Colour editor (23 fighting games) | Start, Show palettes folder, Load colour files again |
+| Colour editor (42 fighting games) | Start, Show palettes folder, Load colour files again |
 | Model viewer | Character, Background, Size, Animation, Play all, Speed, Repeat after, Panel, Export size, SVG pictures too |
 | Scene export | Clip length |
 
@@ -98,11 +98,17 @@ in `exports/` beside your saves. The menu's **Export** page has their size (1x t
 ## Colour editor
 
 **Alternative modes, Colour editor**: the model viewer with a panel to change the character's colours, each button's set apart. In
-Breakers and Breakers Revenge, Fatal Fury, Fatal Fury 2 and Special, Garou: Mark of the Wolves, Karnov's Revenge, The King of
-Fighters '97, '98, 2002 and 2003, The Last Blade 1 and 2, Power Instinct Matrimelee, Rage of the Dragons, Real Bout Fatal Fury,
-Samurai Shodown I, II, III and V Special, SVC Chaos, Waku Waku 7 and World Heroes. (The Last Blade 2 has its sets by style and
-Samurai Shodown III by technique, not by button; in SVC Chaos A and C give the first, B and D the second; Fatal Fury 2 and Special and Real Bout by player, 1 or 2; Fatal Fury and World Heroes have one set a character. Some sets
-are ones no button of the select screen gives, as two of KOF '97's four.) Three pages, which D goes through:
+Aggressors of Dark Kombat, Art of Fighting 1 to 3, Breakers and Breakers Revenge, Fatal Fury 1 to 3 and Special, Garou: Mark of
+the Wolves, Karnov's Revenge, The King of Fighters '94 to 2003, The Last Blade 1 and 2, Power Instinct Matrimelee, Rage of the
+Dragons, Real Bout Fatal Fury, Special and 2, Samurai Shodown I to V and V Special, SVC Chaos, Waku Waku 7, and World Heroes 1, 2,
+2 Jet and Perfect.
+
+A character has a set for each button in most of them, and otherwise what the game has: The Last Blade 2 by style, Samurai Shodown
+III and IV by technique, Fatal Fury 2, 3 and Special and Real Bout by player, 1 or 2; in SVC Chaos A and C give the first, B and D
+the second; Aggressors, Fatal Fury and World Heroes 1, 2 and 2 Jet have one. Some sets are ones no button of the select screen
+gives, as two of KOF '97's four.
+
+Three pages, which D goes through:
 
 - **Fighter**: the character, the button whose colours they are, the background, the size, and the animation.
 - **Colours**: the part (the body, or one of the effects: the character then does the move that has it), the colour, how much
