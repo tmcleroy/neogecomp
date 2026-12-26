@@ -45,11 +45,12 @@ uint32_t Le32(const uint8_t *p) {
 
 // An archive of files (AFS) at a place on the disc: "AFS", 0 and how many it holds; where each is and its size; then
 // where the list of their names is (48 bytes each, the name in the first 32). The music's is in some archives the first
-// file of another. The files by their names, in small letters and without a folder.
+// file of another (KOF's), or of another's first (The Last Blade's). The files by their names, in small letters and without a folder, and by
+// their places ("#40"), as some archives' names are not the files' own.
 bool ReadArchive(DataDisc &disc, DataDisc::File archive, std::map<std::string, DataDisc::File> &files) {
     constexpr uint32_t kMostFiles = 4096;
     files.clear();
-    for (int depth = 0; depth < 2; depth++) {
+    for (int depth = 0; depth < 3; depth++) {
         std::vector<uint8_t> head, list, names;
         if (archive.size < 24 || !disc.Read(archive.at, 8, head) || memcmp(head.data(), "AFS", 4) != 0) {
             return false;
@@ -83,6 +84,7 @@ bool ReadArchive(DataDisc &disc, DataDisc::File archive, std::map<std::string, D
                 return false;
             }
             files.emplace(name, file);
+            files.emplace("#" + std::to_string(i), file);
         }
         return true;
     }
