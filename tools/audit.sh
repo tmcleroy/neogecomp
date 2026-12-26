@@ -26,6 +26,8 @@ grep_files_i() { grep -vE "$others" "$LIST" | tr '\n' '\0' | xargs -0 grep -nIiE
 check "no game, key, save or archive file types" "$(grep -iE '\.(zip|7z|rar|gz|tgz|key|bin|rom|chd|state|sav|eep|nv|nand|lst|u[0-9]+|ic[0-9]+|[0-9]{2}[a-z]?)$' "$LIST" || true)"
 # (a game's folder holds its own sources, its game.cfg, notes and recipe.txt: the options the checks play it with)
 check "nothing made from a game (translated code, recordings, listings, memory dumps)" "$(grep -E '(^|/)(work|build|build-[^/]*)/|(^|/)gen/|(^|/)blocks_[0-9]+\.cpp$|(^|/)registry\.cpp$|(^|/)(native|bios|z80_[a-z0-9]+)_[0-9]+\.cpp$|(^|/)(bios|native)_(table|decl)\.(cpp|h)$|\.(dump|ram|sprites|frames|trace|wav)$|(^|/)RECORDING' "$LIST" || true)"
+# (whatever its name: a dump saved under a name with no ending got past the list of endings above)
+check "no binary files but pictures, icons and Gradle's wrapper" "$(grep -viE '\.(png|jpe?g|gif|webp|icns|ico|ttf|otf|jar)$' "$LIST" | while read -r f; do [ ! -s "$f" ] || LC_ALL=C grep -qI '' "$f" || echo "$f"; done)"
 # (a file a tool makes from recordings of the game's play holds the game's own data: its patterns, its palettes)
 check "no data recorded from a game's play" "$(grep_files -l -e '^// Made by .* from recordings of play' || true)"
 check "every game has its game.cfg" "$(grep -E '^games/[^/]+/' "$LIST" | cut -d/ -f2 | sort -u | while read -r g; do [ -f "games/$g/game.cfg" ] || echo "games/$g"; done)"
