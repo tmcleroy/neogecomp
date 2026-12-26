@@ -244,6 +244,7 @@ namespace {
             }
         };
         f.model = &samsho::Model();
+        f.colours = &samsho::Colours();
         static const guest::Stages stages = [] {
             guest::Stages t;
             // (the stage's palettes are from 60 on; the fighters', what is theirs and the referee's from 10, their shadows 20)

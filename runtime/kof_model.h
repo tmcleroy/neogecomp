@@ -80,11 +80,12 @@ struct KofModel {
     static constexpr int kOther = 0x100;
     uint32_t otherBits = 0x0C;
     std::vector<int> characters;
-    // The characters' colours: the table (in the program) of the number of each one's first palette in each of its four
-    // colours, a word each; how many characters further on the other version's are (0: by the number as it is); and where
+    // The characters' colours: the table (in the program) of the number of each one's first palette in each of its colours
+    // (`colourNames`), a word each (none: they are one after another, `teamPalettes` each); how many characters further on the other version's are (0: by the number as it is); and where
     // the palettes are in the program ROMs, 32 bytes each from number 0 on
     uint32_t colourNumbers = 0, palettes = 0;
     int otherColours = 0;
+    uint8_t teamPalettes = 0; // (KOF '94 and '95 have the whole team's loaded, so many palettes each, and don't keep the colour at +DA)
     std::vector<const char *> colourNames = {"A", "B", "C", "D"};
     uint64_t notSecondRows = 0;
     uint64_t colourRows = 0xFFFF;  // (which of the sixteen are the fighter's: KOF 2002 has everyone's effects in the last eight)
@@ -435,7 +436,7 @@ namespace kof_model {
     }
 } // namespace kof_model
 
-// The characters' colours (runtime/colours.h). A fighter's block has the one it is in at +DA, 0 to 3, and its other version
+// The characters' colours (runtime/colours.h). A fighter's block has the one it is in at +DA, and its other version
 // at +1D6; the loader (KOF '98's: 0492C) takes the number of its first palette from the table, puts sixteen in 10 on (player
 // 2: 30 on), and takes off each channel what the stage is tinted by
 inline colours::Description KofColourSets() {
@@ -445,7 +446,8 @@ inline colours::Description KofColourSets() {
         const KofModel &k = TheKofModel();
         const int which = kof_model::Which(character);
         const int at = (which & 0xFF) + (which & KofModel::kOther ? k.otherColours : 0);
-        const uint32_t first = kof_model::WordAt(b, k.colourNumbers + 8 * static_cast<uint32_t>(at) + 2 * static_cast<uint32_t>(set));
+        const uint32_t place = static_cast<uint32_t>(at) * static_cast<uint32_t>(k.colourNames.size()) + static_cast<uint32_t>(set);
+        const uint32_t first = k.colourNumbers ? kof_model::WordAt(b, k.colourNumbers + 2 * place) : k.teamPalettes * place;
         return colours::InProgram(b, k.palettes + 32 * (first + static_cast<uint32_t>(row)), out);
     };
     c.loaded = [](const Board &b, int side, int &character, int &set) {
@@ -453,7 +455,7 @@ inline colours::Description KofColourSets() {
         const uint32_t at = k.player1 + static_cast<uint32_t>(side) * k.playerSpace;
         const int number = Word(b, at + 0x70);
         set = Byte(b, at + 0xDA);
-        if (set > 3 || (k.otherVersion && k.otherVersion(b, at))) {
+        if (set >= static_cast<int>(k.colourNames.size()) || (k.otherVersion && k.otherVersion(b, at))) {
             return false;
         }
         const std::vector<int> &list = k.characters;
@@ -469,6 +471,18 @@ inline colours::Description KofColourSets() {
         character = static_cast<int>(found - list.begin());
         return found != list.end();
     };
+    if (TheKofModel().teamPalettes) {
+        c.loaded = nullptr;
+        c.places = static_cast<int>(TheKofModel().team);
+        c.placeSize = TheKofModel().teamPalettes;
+        if (TheKofModel().oldest) {
+            // (KOF '94's team, in the order it fights in)
+            c.who = [](const Board &b, int side, int place, int &character) {
+                character = Byte(b, TheKofModel().teams[side] + static_cast<uint32_t>(place));
+                return character < TheKofModel().count;
+            };
+        }
+    }
     c.firstPalette[0] = 0x10;
     c.firstPalette[1] = TheKofModel().secondColours;
     c.rows = TheKofModel().colourRows;
@@ -483,7 +497,7 @@ template <const model::Description &(*Model)()> colours::Description KofColours(
     c.parts = [](const Board &b, int character) {
         return colours::PartsOf(Model(), TheKofModel().colourRows, b, character, [](const Board &board, int who, uint32_t frame, colours::Tiles &tiles) {
             kof_model::Pieces(board, who, frame, [&](const auto &byte) {
-                const uint8_t palette = byte(0);
+                const uint8_t palette = byte(TheKofModel().pictures.at ? 0 : 2);
                 if (palette >= 0x10 && palette < 0x20) {
                     tiles[palette - 0x10] += byte(2) * byte(3);
                 }

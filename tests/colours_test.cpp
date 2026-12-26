@@ -109,6 +109,74 @@ int main() {
     std::ofstream(file) << "junk\n[Z]\n#FFF\n[A]\n- #FFF #123456 what # a remark\n-\n[B\n[]\n";
     colours::Reload();
     Expect(colours::OwnSet(*b, 0, 0)[1] == colours::Word(31, 31, 31), "a file made by hand, mistakes and all");
+    std::filesystem::remove(file);
+
+    // Two characters told by the palettes on the board, two of a team loaded at once on each side
+    auto &board = b->video.s.palette[b->video.s.paletteBank];
+    const auto load = [&](int palette, int character, int set) {
+        const colours::Set from = colours::GameSet(*b, character, set);
+        std::copy_n(from.begin(), 32, &board[palette * 16]);
+    };
+    const auto shown = [&](int palette) {
+        NeoVideo::Recolour &r = b->video.recolour;
+        r.ready(r.of, r);
+        return std::any_of(r.palettes.begin(), r.palettes.end(), [&](const auto &p) { return p.palette == palette; });
+    };
+    colours::Description team;
+    team.sets = {"A", "B"};
+    team.palette = [](const Board &from, int character, int set, int row, uint16_t out[]) {
+        return colours::InProgram(from, static_cast<uint32_t>(0x480 * character + 0x200 * set + 32 * row), out);
+    };
+    team.firstPalette[0] = 0x10;
+    team.firstPalette[1] = 0x40;
+    team.places = 2;
+    team.placeSize = 0x10;
+    team.rows = 3;
+    colours::Register(team, {"One", "Two"}, none);
+    colours::Reload();
+    colours::Attach(*b);
+    load(0x10, 0, 0);
+    load(0x20, 1, 1);
+    load(0x40, 1, 0);
+    load(0x50, 0, 1);
+    colours::Set two = colours::GameSet(*b, 1, 1);
+    two[1] = two[1] ^ 0x0F0F;
+    colours::Change(*b, 1, 1, two);
+    Expect(shown(0x20) && !shown(0x10) && !shown(0x40) && !shown(0x50), "a team's fighter known by its palettes");
+    load(0x20, 0, 0);
+    load(0x40, 1, 1);
+    Expect(!shown(0x20) && shown(0x40), "and again on the other side");
+
+    // Every character's on the board all the time: the one drawn, in the set drawn
+    colours::Description all;
+    all.sets = {"A", "B"};
+    all.palette = team.palette;
+    all.boardPalette = [](int character, int set, int row) { return static_cast<uint8_t>(row ? 0x70 : 0x60 + 2 * character + set); };
+    all.rows = 3;
+    colours::Register(all, {"One", "Two"}, none);
+    colours::Reload();
+    for (int n = 0; n < 4; n++) {
+        load(0x60 + n, n / 2, n % 2);
+    }
+    const auto draw = [&](int palette) {
+        auto &vram = b->video.s.vram;
+        for (size_t tile = 0; tile < 8; tile++) {
+            vram[64 + 2 * tile + 1] = static_cast<uint16_t>(palette << 8);
+        }
+        vram[0x8201] = 8;
+        vram[0x8401] = 100 << 7;
+        shown(0);
+    };
+    colours::Set one = colours::GameSet(*b, 0, 1);
+    one[1] = one[1] ^ 0x0F0F;
+    one[17] = one[17] ^ 0x0F0F;
+    colours::Change(*b, 0, 1, one);
+    draw(0x61);
+    Expect(shown(0x61) && !shown(0x60) && shown(0x70) && colours::EntryOf(0x61 * 16 + 5) == 5 && colours::EntryOf(0x70 * 16 + 5) == 21,
+           "a palette two sets share is as the set drawn has it");
+    b->frame++;
+    draw(0x62);
+    Expect(shown(0x61) && !shown(0x70) && colours::EntryOf(0x61 * 16) == -1, "and the game's own once another is drawn");
     std::filesystem::remove_all(folder);
     return failed ? 1 : 0;
 }

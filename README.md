@@ -31,7 +31,7 @@ C++ and runs on a Neo Geo board written for this project, not an emulator.
 - **Arcade accurate by default**, checked frame by frame against the MiSTer NeoGeo core ([how](docs/ACCURACY.md)).
 
 More of the advanced features of its sister project, [CPS-2 Recomp](https://github.com/tmcleroy/cps2recomp), will come
-to these games: stage select, alternative modes, the colour editor (in ten fighting games so far:
+to these games: stage select, alternative modes, the colour editor (in 23 fighting games so far:
 [how](docs/FEATURES.md#colour-editor)) and more.
 
 **[Get started →](#getting-started)**
@@ -305,7 +305,7 @@ and the pictures are the same pixels.
   [libretro-thumbnails](https://github.com/libretro-thumbnails) and kept on your machine, or your own pictures), Play,
   the features and the controls of each game; LB/RB through its tabs, and **Add to Steam** on Linux.
 - **An in-game menu** (Esc, F1, or Start and Select together): save states (on a gamepad button too, each slot says what it holds), reset and quit in its top row, every
-  option under the same tabs in every game, for a keyboard, a gamepad or the mouse.
+  option under the same tabs in every game, for a keyboard, a gamepad or the mouse. Its colours are yours to change, by theme or one by one.
 - **Controls**: keyboard, gamepad or arcade stick, every button changeable per player and per game, **Set up buttons**
   on a picture of an AES control panel, and autofire.
 - **The picture your way**: sharp or smooth scaling, 4:3 or square pixels, and RetroArch shaders (CRT, scanlines and

@@ -36,6 +36,7 @@
 #include "../recomp-common/menu.h"
 #include "../recomp-common/menu_layout.h"
 #include "../recomp-common/menu_sdl.h"
+#include "../recomp-common/menu_theme_file.h"
 #include "../recomp-common/menu_turn.h"
 #include "../recomp-common/own_shaders.h"
 #include "../recomp-common/state_slots.h"
@@ -1146,6 +1147,12 @@ int main(int argc, char **argv) {
         }
         return viewed;
     };
+    // (the menu's colours, its cog: one choice for the collection's games, kept beside the launcher's settings)
+#ifdef __ANDROID__
+    recomp::KeepTheme(settingsPath); // (no desktop to show the themes' folder on)
+#else
+    recomp::KeepTheme(settingsPath, recomp::sdl::OpenFolder);
+#endif
     if (!settingsPath.empty()) {
         recomp::Ini ini(settingsPath);
         ini.load();

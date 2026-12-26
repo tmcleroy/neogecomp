@@ -367,5 +367,39 @@ inline model::Description SamshoDescription(const SamshoModel &game, std::vector
     return m;
 }
 
+// The characters' colours (runtime/colours.h), in III, IV and V: 32 palettes a set, four sets a character, one after another
+// from `first` on by the game's numbers of them; player 1's go to 80 on and player 2's to A0 on
+template <const model::Description &(*Model)()> colours::Description SamshoColours(uint32_t first, std::vector<const char *> sets = {"A", "B", "C", "D"}) {
+    static uint32_t from = 0;
+    from = first;
+    Model(); // (its places)
+    colours::Description c;
+    c.sets = std::move(sets);
+    c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+        const uint32_t number = samsho_model::NumberOf(TheSamshoModel().people, character);
+        // (III's seventh and eighth are the first set's in all of them)
+        const int of = TheSamshoModel().third && (row == 6 || row == 7) ? 0 : set;
+        return colours::InProgram(b, from + 32 * (32 * (4 * number + static_cast<uint32_t>(of)) + static_cast<uint32_t>(row)), out);
+    };
+    c.who = [](const Board &b, int side, int, int &character) {
+        const SamshoModel &k = TheSamshoModel();
+        const int number = Byte(b, k.characters + static_cast<uint32_t>(side)) & k.characterBits;
+        const int count = static_cast<int>(Model().characters.size());
+        for (character = 0; character < count; character++) {
+            if (static_cast<int>(samsho_model::NumberOf(k.people, character)) == number) {
+                return true;
+            }
+        }
+        return false;
+    };
+    c.firstPalette[0] = 0x80;
+    c.firstPalette[1] = 0xA0;
+    c.rows = 0xFFFFFFFF;
+    c.parts = [](const Board &b, int character) {
+        return colours::PartsOf(Model(), 0xFFFFFFFF, b, character, samsho_model::CountTiles);
+    };
+    return c;
+}
+
 } // namespace NEOGECOMP_ONE_GAME
 } // namespace neogecomp::fight

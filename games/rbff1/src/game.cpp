@@ -3,6 +3,7 @@
 // Real Bout Fatal Fury. Addresses checked in two-player RAM traces and against the
 // program's tests. Leads: Dammit's Garou hitbox viewer and peon2's training mode.
 // CA84 compares five-byte records in the first bank, from each object's list.
+#include "colour_parts.h"
 #include "../../../runtime/fight.h"
 #include "../../../runtime/fury_model.h"
 #include "../../../runtime/native68k.h"
@@ -157,6 +158,12 @@ namespace {
     fight::Facts GameFacts() {
         fight::Facts f;
         f.model = &Model();
+        // The characters' colours: all on the board all the time, four for each fighter from 10 on and from 70 on (the first two of them used,
+        // by side), and what they throw
+        static const colours::Description colours = colours::Standing<rbff1::kColourParts,
+            [](uint8_t palette, [[maybe_unused]] int set) { return static_cast<uint8_t>(palette + (palette < 0x44 || (palette >= 0x70 && palette < 0x7C) ? set : 0)); },
+            [](uint8_t palette) { return 0x0C0000 + 32u * palette; }>({"Player 1", "Player 2"});
+        f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t = fight::FuryStages<kP1, kStage, kCamera, 112, 208, 0x100A20>();
             // (the stage's palettes are from 90 on; the fighters' below, FF their shadows')

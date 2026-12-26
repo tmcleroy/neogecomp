@@ -35,8 +35,19 @@ struct Description {
     bool (*palette)(const Board &b, int character, int set, int row, uint16_t out[kInRow]) = nullptr;
     // Which character's set a side's palettes are loaded with now: false, none known
     bool (*loaded)(const Board &b, int side, int &character, int &set) = nullptr;
-    // Each side's first palette on the board
+    // Or, with no `loaded`, the board's palettes themselves say: the set that is there colour for colour. `who` is which
+    // character it should be (false: not known now), for what they alone can't tell: a set two characters have alike, and
+    // one that is only seen faded so far
+    bool (*who)(const Board &b, int side, int place, int &character) = nullptr;
+    // Each side's first palette on the board; and a team whose fighters are all loaded at once (no `loaded`): how many
+    // there are, and how many palettes on from one the next is
     uint8_t firstPalette[2] = {};
+    int places = 1;
+    uint8_t placeSize = 0;
+    // Or, for a game that has every character's palettes loaded all the time, where on the board each is (0: the set has no
+    // such palette). None of the above then: which are drawn says who is there, and in which set. The first is the body's,
+    // no other set's.
+    uint8_t (*boardPalette)(int character, int set, int row) = nullptr;
     // The palettes of a set that are the character's (a bit each): the rest the game puts something else in
     uint64_t rows = 0xFFFF;
     uint64_t notSecond = 0; // (those of them that are something else for player 2)
@@ -70,8 +81,10 @@ bool Save(const Board &b, int character);
 void Reload();
 std::string Folder();
 
-// The editor's: what side 1 is shown in, in place of its set (nullptr: its own as in play)
-void Preview(const Set *colours);
+// What the first side's palettes are, of its set: a place in the board's (palette * 16 + colour) as one in the set, -1: in none
+int EntryOf(int entry);
+// The editor's: what side 1, this character, is shown in, in place of its set (nullptr: its own as in play)
+void Preview(const Set *colours, int character = -1);
 
 // The saved sets
 std::vector<std::string> Presets(int character);
