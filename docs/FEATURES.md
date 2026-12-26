@@ -18,7 +18,7 @@ with their descriptions. Online, the host's choices of the ones that change play
 | Sound | Sound filter |
 | Online | Ping, Input delay, Network stats, Hide names, Set format (first to 3, 5 or 10), Hide win streak |
 | Video | Video size, Replay length |
-| Colour editor (ten fighting games) | Start, Show palettes folder, Load colour files again |
+| Colour editor (23 fighting games) | Start, Show palettes folder, Load colour files again |
 | Model viewer | Character, Background, Size, Animation, Play all, Speed, Repeat after, Panel, Export size, SVG pictures too |
 | Scene export | Clip length |
 

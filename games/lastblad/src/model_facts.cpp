@@ -7,6 +7,7 @@
 #include "model_facts.h"
 
 #include "../../../runtime/lastblade_model.h"
+#include "colour_parts.h"
 
 namespace neogecomp::lastblad {
 
@@ -79,7 +80,7 @@ const colours::Description &Colours() {
         c.firstPalette[1] = 0x98;
         c.rows = (uint64_t{1} << 56) - 1;
         c.parts = [](const Board &b, int character) {
-            return colours::PartsOf(Model(nullptr), Colours().rows, b, character, lastblade::engine::CountTiles);
+            return colours::PartsOf(kColourParts, Colours().rows, b, character);
         };
         return c;
     }();
