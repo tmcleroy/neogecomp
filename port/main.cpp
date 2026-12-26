@@ -960,8 +960,10 @@ int main(int argc, char **argv) {
             printf("%s\n", line.c_str());
             fflush(stdout);
         };
-        // (a game with both: the PlayStation 2's if that is the disc, the Neo Geo CD's otherwise)
-        const bool isPs2 = ps2.archive && (cd.songs.empty() || port::IsPs2Disc(ps2, cdDisc));
+        // (a game with both: the PlayStation 2's if that is the disc, or the image can only be one, an .iso having no
+        // music tracks; the Neo Geo CD's otherwise)
+        const bool iso = cdDisc.size() > 4 && SDL_strcasecmp(cdDisc.c_str() + cdDisc.size() - 4, ".iso") == 0;
+        const bool isPs2 = ps2.archive && (cd.songs.empty() || iso || port::IsPs2Disc(ps2, cdDisc));
         if (!(isPs2 ? port::MakePs2Soundtrack(ps2, ThisGame().songs, cdDisc, cdFolder, say, error)
                     : port::MakeCdSoundtrack(cd, cdDisc, cdFolder, say, error))) {
             fprintf(stderr, "%s\n", error.c_str());
