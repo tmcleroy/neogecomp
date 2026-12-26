@@ -9,6 +9,7 @@
 #include "../../../runtime/native68k.h"
 #include "../../../runtime/kof_wide.h"
 #include "../../../runtime/kof_model.h"
+#include "ps2.h"
 
 namespace neogecomp {
 
@@ -171,6 +172,7 @@ const Game &ThisGame() {
         g.soundtrack.twoParamCmds = 1u << 0x14 | 1u << 0x15; // (a bank's command and its voice, both)
         // Each song's number was matched to its title by its length: the driver run on its own with each number, its intro
         // and loop timed, against the soundtrack's (VGMRips' list of the game's music, after Pony Canyon PCCB-00223)
+        g.ps2 = GamePs2Soundtrack(); // (a custom soundtrack from the PlayStation 2 version's disc)
         g.songs = {
             {0x40, "in_1996", "\"In 1996\" (title)", true},
             {0x46, "roulette", "Roulette (player select)"},

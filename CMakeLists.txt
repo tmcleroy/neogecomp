@@ -117,7 +117,8 @@ foreach(file ${_facts})
     add_library(neogecomp_guest_${id} OBJECT EXCLUDE_FROM_ALL ${guest_sources})
     target_link_libraries(neogecomp_guest_${id} PRIVATE neogecomp_machine_objects)
     target_compile_definitions(neogecomp_guest_${id} PRIVATE NEOGECOMP_ONE_GAME=guest_${id} ThisGame=ThisGame_${id}
-                               GameSongs=GameSongs_${id} MakeGame=GuestFacts)
+                               GameSongs=GameSongs_${id} GameCdSoundtrack=GameCdSoundtrack_${id}
+                               GamePs2Soundtrack=GamePs2Soundtrack_${id} MakeGame=GuestFacts)
   endif()
 endforeach()
 
@@ -164,7 +165,8 @@ include(port/vorbis.cmake)
 # a touch screen's controls: port/touch.cpp; a crash's log: port/crash_log.cpp;
 # an arcade monitor's modes, synced to the screen: recomp-common/arcade_screen.cpp, with Switchres on Windows,
 # downloaded: recomp-common/switchres.cmake)
-set(GAME_PORT_SOURCES port/main.cpp port/match_replay.cpp port/user_cheats.cpp port/scene.cpp port/video_record.cpp port/crash_log.cpp port/gpu_base.cpp port/shading.cpp ${GAME_GPU} port/netplay.cpp port/touch.cpp port/soundtrack.cpp port/decoders.cpp port/cd_audio.cpp port/ngcd_soundtrack.cpp port/content.cpp
+set(GAME_PORT_SOURCES port/main.cpp port/match_replay.cpp port/user_cheats.cpp port/scene.cpp port/video_record.cpp port/crash_log.cpp port/gpu_base.cpp port/shading.cpp ${GAME_GPU} port/netplay.cpp port/touch.cpp port/soundtrack.cpp port/decoders.cpp port/cd_audio.cpp port/ngcd_soundtrack.cpp port/ogg_writer.cpp
+    port/adx.cpp port/data_disc.cpp port/ps2_soundtrack.cpp port/content.cpp
     recomp-common/launcher/src/online.cpp recomp-common/launcher/src/run_program.cpp recomp-common/arcade_screen.cpp)
 set_source_files_properties(port/decoders.cpp PROPERTIES COMPILE_OPTIONS "-w")
 # (Android: a library, lib<id>.so, which the game's activity loads and calls the main of: android/, port/android.cpp,

@@ -249,17 +249,36 @@ launcher::Description describe_game(const char *config) {
                   "files (.ogg, .flac, .mp3, .wav) plays as a playlist, or files named for the game's songs replace them. None: the "
                   "soundtrack folder in the game's own folder.",
                   "--soundtrack"}};
-    // (a game whose Neo Geo CD version has its music on the disc's audio tracks: a soundtrack made from the player's own
-    // disc, port/ngcd_soundtrack.h; game.cfg's cd_soundtrack names the disc)
-    if (!get("cd_soundtrack").empty()) {
+    // (a game whose Neo Geo CD or PlayStation 2 version has arranged music: a soundtrack made from the player's own disc,
+    // port/ngcd_soundtrack.h, port/ps2_soundtrack.h; game.cfg's cd_soundtrack and ps2_soundtrack name the discs. The game
+    // sees which one it was given)
+    const std::string cd = get("cd_soundtrack"), ps2 = get("ps2_soundtrack");
+    // (what a player should know of that disc's sound before choosing it, if anything)
+    const std::string note = get("ps2_soundtrack_note").empty() ? "" : " " + get("ps2_soundtrack_note");
+    if (!cd.empty() || !ps2.empty()) {
         launcher::FolderChoice &folder = d.folders.back();
-        folder.make_button = "From a Neo Geo CD…";
         folder.make_argument = "--soundtrack-from-disc";
-        folder.make_folder = "Neo Geo CD soundtrack";
-        folder.make_filter = {"Neo Geo CD disc (cue, chd, zip)", "cue;chd;zip;7z"};
-        folder.make_detail = keep("Or make it the Neo Geo CD version's arranged music, from your own disc of it (" +
-                                  get("cd_soundtrack") + ": its .cue, .chd or a .zip of them). The disc is only read; after, "
-                                  "it isn't needed.");
+        if (ps2.empty()) {
+            folder.make_button = "From a Neo Geo CD…";
+            folder.make_folder = "Neo Geo CD soundtrack";
+            folder.make_filter = {"Neo Geo CD disc (cue, chd, zip)", "cue;chd;zip;7z"};
+            folder.make_detail = keep("Or make it the Neo Geo CD version's arranged music, from your own disc of it (" + cd +
+                                      ": its .cue, .chd or a .zip of them). The disc is only read; after, it isn't needed.");
+        } else if (cd.empty()) {
+            folder.make_button = "From a PS2 disc…";
+            folder.make_folder = "PlayStation 2 soundtrack";
+            folder.make_filter = {"PlayStation 2 disc (iso, chd, zip)", "iso;chd;zip;bin"};
+            folder.make_detail = keep("Or make it the PlayStation 2 version's arranged music, from your own disc of it (" + ps2 +
+                                      ": its .iso, .chd or a .zip of it)." + note + " The disc is only read; after, it isn't needed.");
+        } else {
+            folder.make_button = "From a disc…";
+            folder.make_folder = "Disc soundtrack";
+            folder.make_filter = {"Neo Geo CD or PlayStation 2 disc (cue, iso, chd, zip)", "cue;iso;chd;zip;7z;bin"};
+            folder.make_detail = keep("Or make it a home version's arranged music, from your own disc of it: the Neo Geo CD's (" + cd +
+                                      ": its .cue, .chd or a .zip of them), in better sound, or the PlayStation 2's (" + ps2 +
+                                      ": its .iso, .chd or a .zip of it), its songs whole." + note + " The disc is only read; after, it isn't "
+                                      "needed.");
+        }
     }
     // (online play: port/netplay.h; the introduction service, its lobby and waiting room are neogecomp's own: online/)
     d.online = {"--host", "--join", port::Netplay::kDefaultPort, true,
