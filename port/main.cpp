@@ -65,6 +65,7 @@
 #include "soundtrack.h"
 #include "state_file.h"
 #include "ngcd_soundtrack.h"
+#include "ps2_soundtrack.h"
 #include "backdrop.h"
 #include "gadgets.h"
 #include "loading.h"
@@ -797,7 +798,7 @@ int main(int argc, char **argv) {
         } else if (a == "--soundtrack" && i + 1 < argc) {
             soundtrackFolder = argv[++i];
         } else if (a == "--soundtrack-from-disc" && i + 2 < argc) {
-            cdDisc = argv[++i]; // (the launcher's From a Neo Geo CD: a custom soundtrack made in FOLDER from the disc, port/ngcd_soundtrack.h)
+            cdDisc = argv[++i]; // (the launcher's From a disc: a custom soundtrack made in FOLDER from it, port/ngcd_soundtrack.h, port/ps2_soundtrack.h)
             cdFolder = argv[++i];
         } else if (a == "--fullscreen") {
             fullscreen = true;
@@ -949,19 +950,24 @@ int main(int argc, char **argv) {
     }
     if (ok && !cdDisc.empty()) {
         // (no set, no window: the folder made, a line for each step, and the game ends: 0 made, 2 no such soundtrack)
-        if (ThisGame().cd.songs.empty()) {
-            fprintf(stderr, "This game has no Neo Geo CD soundtrack.\n");
+        const auto &cd = ThisGame().cd;
+        const auto &ps2 = ThisGame().ps2;
+        if (cd.songs.empty() && !ps2.archive) {
+            fprintf(stderr, "This game has no soundtrack made from a disc.\n");
             return 2;
         }
-        const bool made = port::MakeCdSoundtrack(ThisGame().cd, cdDisc, cdFolder, [](const std::string &line) {
+        const auto say = [](const std::string &line) {
             printf("%s\n", line.c_str());
             fflush(stdout);
-        }, error);
-        if (!made) {
+        };
+        // (a game with both: the PlayStation 2's if that is the disc, the Neo Geo CD's otherwise)
+        const bool isPs2 = ps2.archive && (cd.songs.empty() || port::IsPs2Disc(ps2, cdDisc));
+        if (!(isPs2 ? port::MakePs2Soundtrack(ps2, ThisGame().songs, cdDisc, cdFolder, say, error)
+                    : port::MakeCdSoundtrack(cd, cdDisc, cdFolder, say, error))) {
             fprintf(stderr, "%s\n", error.c_str());
             return 1;
         }
-        printf("Made the Neo Geo CD soundtrack in %s\n", cdFolder.c_str());
+        printf("Made the %s soundtrack in %s\n", isPs2 ? "PlayStation 2" : "Neo Geo CD", cdFolder.c_str());
         return 0;
     }
     guest::SetsIn(romFolder);

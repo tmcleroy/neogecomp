@@ -71,4 +71,20 @@ loops may be a little off.
 Which track each command plays, and the loops, come from strygo's [NG+](https://arcadepatches.com/ng-plus/), which
 does the same for these games on the MiSTer. The King of Fighters '99's were worked out from its disc.
 
+## The PlayStation 2 version's soundtrack, from your own disc
+
+Four games can take their arranged music from the Japanese PlayStation 2 discs of SNK's NeoGeo Online Collection:
+
+- **Garou: Mark of the Wolves**, from Vol. 1. The game never came out on the Neo Geo CD.
+- **The King of Fighters '95, '96 and '97**, from Vol. 3 (*The King of Fighters - Orochi-hen*), one disc for all three.
+
+On the game's page, under Sound, choose **From a PS2 disc…** (**From a disc…** for KOF '95, which takes either disc and
+sees which one it is). Give it your dump of the disc: an `.iso`, a `.zip` holding it, or a `.chd`. It works as the Neo
+Geo CD's does, and the songs loop where the disc's own files say. Songs the disc has no arrangement of are left to the board.
+
+For KOF '95 the two discs have the same recordings. The Neo Geo CD's are in better sound, but most of the fights' songs are cut at
+about 160 seconds. The PlayStation 2's are whole, up to five and a half minutes long, but compressed, and those of the fights in the three
+KOF games are at 24 kHz, so they sound duller. Garou's are at 48 kHz. The last disc you choose is the one that plays: to
+keep both, copy the `Disc soundtrack` folder elsewhere before you make the other, and pick between them with **Choose…**.
+
 No music is included, and this project can't help you get any: use files you made from discs you own.

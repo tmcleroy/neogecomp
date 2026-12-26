@@ -146,6 +146,22 @@ struct CdSoundtrack {
     float blend = 1.0f; // (seconds)
 };
 
+// The game's PlayStation 2 version's arranged soundtrack (SNK's NeoGeo Online Collection), for a custom soundtrack made
+// from the player's disc (port/ps2_soundtrack.h). The disc's files are named for the music commands they are played
+// for: `prefix`, the command's two digits and ".adx". games/<id>/src/ps2.h.
+struct Ps2Soundtrack {
+    struct File {
+        uint16_t number;  // a music command whose file has another name
+        const char *name; // (nullptr: none, the board's own music is played)
+    };
+    const char *disc = nullptr;     // the disc's name
+    const char *archive = nullptr;  // the arranged music on it (none: no disc)
+    const char *original = nullptr; // the original music, where it is an archive of its own
+    std::string prefix;
+    std::vector<File> files;
+    int volume = 100; // (percent) every song, against the board's sound effects
+};
+
 struct Game {
     std::vector<recomp::FeatureInfo> features;
     // Before each frame, with each feature's value (in the order of `features`)
@@ -254,6 +270,8 @@ struct Game {
     std::vector<Song> songs;
     // A Neo Geo CD version's soundtrack, made from the player's disc (none: no disc)
     CdSoundtrack cd;
+    // A PlayStation 2 version's, the same way
+    Ps2Soundtrack ps2;
 };
 // The game's own (games/<id>/src)
 const Game &ThisGame();

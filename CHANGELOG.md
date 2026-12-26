@@ -22,6 +22,9 @@
   the rollbacks and the input delay. The spectator count shows for a few seconds as someone comes or goes.
 - **The King of Fighters '99's Neo Geo CD soundtrack**: From a Neo Geo CD (the game's page, under Sound) makes the arranged
   soundtrack from your own disc, as in the fourteen games that had it. The fights' songs loop without a break.
+- **Arranged soundtracks from PlayStation 2 discs** in Garou and The King of Fighters '95, '96 and '97: made from your own disc of
+  the NeoGeo Online Collection, on the game's page under Sound. The songs are whole, where the Neo Geo CD cuts them short.
+  KOF '95 takes either disc ([how](docs/SOUNDTRACK.md#the-playstation-2-versions-soundtrack-from-your-own-disc)).
 - **Region** (Game): play each game as Japan's, the USA's or Europe's, with that country's title, language and rules, on MVS or
   AES. No other BIOS file is needed. Online, the host's choice is used for both.
 

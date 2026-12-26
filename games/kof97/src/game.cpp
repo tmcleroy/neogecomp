@@ -9,6 +9,7 @@
 #include "../../../runtime/fight.h"
 #include "../../../runtime/native68k.h"
 #include "../../../runtime/places.h"
+#include "ps2.h"
 #include "songs.h"
 #include "../../../runtime/kof_wide.h"
 #include "../../../runtime/kof_model.h"
@@ -184,6 +185,7 @@ const Game &ThisGame() {
         // (the driver takes the byte after each of these as a voice's or a sound's number or a setting, not as music)
         g.soundtrack.paramCmds = 1u << 0x0E | 1u << 0x18 | 1u << 0x19 | 1u << 0x1A | 1u << 0x1B | 1u << 0x1C | 1u << 0x1D | 1u << 0x1E;
         g.soundtrack.twoParamCmds = 1u << 0x14 | 1u << 0x15; // (a bank's command and its voice, both)
+        g.ps2 = GamePs2Soundtrack(); // (a custom soundtrack from the PlayStation 2 version's disc)
         g.songs = GameSongs();
         return g;
     }();
