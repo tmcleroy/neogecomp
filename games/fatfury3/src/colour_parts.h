@@ -15,9 +15,9 @@ inline const colours::Seen kColourParts = {
     {{0x1C, 416}, {0xFA, 205}}, // Mai Shiranui
     {{0x34, 416}}, // Geese Howard
     {{0x30, 416}, {0x4A, 179}}, // Sokaku Mochizuki
-    {{0x2A, 416}, {0x6B, 452}}, // Bob Wilson
+    {{0x28, 416}, {0x6B, 452}}, // Bob Wilson
     {{0x24, 416}}, // Hon-Fu
-    {{0x2E, 416}, {0x6B, 452}}, // Blue Mary
+    {{0x2C, 416}, {0x6B, 452}}, // Blue Mary
     {{0x20, 416}}, // Franco Bash
     {{0x38, 416}}, // Ryuji Yamazaki
     {{0x40, 416}}, // Jin Chonshu

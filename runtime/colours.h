@@ -48,6 +48,9 @@ struct Description {
     // such palette). None of the above then: which are drawn says who is there, and in which set. The first is the body's,
     // no other set's.
     uint8_t (*boardPalette)(int character, int set, int row) = nullptr;
+    // Where such a game has a second one of a palette, darker, for some of its stages (0: it has none): the player's colours are
+    // made as much darker there as the game's own are. `palette` of it is in `out`
+    uint8_t (*darkPalette)(const Board &b, int character, int set, int row, uint16_t out[]) = nullptr;
     // The palettes of a set that are the character's (a bit each): the rest the game puts something else in
     uint64_t rows = 0xFFFF;
     uint64_t notSecond = 0; // (those of them that are something else for player 2)
@@ -82,7 +85,7 @@ void Reload();
 std::string Folder();
 
 // What the first side's palettes are, of its set: a place in the board's (palette * 16 + colour) as one in the set, -1: in none
-int EntryOf(int entry);
+int EntryOf(int entry, const Board *b = nullptr);
 // The editor's: what side 1, this character, is shown in, in place of its set (nullptr: its own as in play)
 void Preview(const Set *colours, int character = -1);
 

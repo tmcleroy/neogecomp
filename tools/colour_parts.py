@@ -21,10 +21,12 @@ a.add_argument('folder')
 a.add_argument('game')
 a.add_argument('--from', dest='first', default='')
 a.add_argument('--leave', default='')
+a.add_argument('--same', default='', help='2A=28: a darker stage\'s, of the other')
 a.add_argument('--shared', type=int, default=2)
 a.add_argument('--least', type=int, default=300, help='pixels in all its animations')
 o = a.parse_args()
 first, count = (int(x, 16) for x in o.first.split(':')) if o.first else (0, 0x100)
+same = {int(x.split('=')[0], 16): int(x.split('=')[1], 16) for x in o.same.split(',') if x}
 leave = {int(x, 16) for x in o.leave.split(',') if x}
 
 names = []
@@ -51,7 +53,7 @@ for character in range(len(names)):
         frames = max(int(said.group(3)) - 1, 1)
         for word in said.group(4).split():
             palette, pixels = word.split(':')
-            p = palettes[int(palette, 16)]
+            p = palettes[same.get(int(palette, 16), int(palette, 16))]
             p[0] += int(pixels)
             if int(pixels) / frames > p[1]:
                 p[1], p[2] = int(pixels) / frames, animation

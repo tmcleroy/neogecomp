@@ -177,6 +177,30 @@ int main() {
     b->frame++;
     draw(0x62);
     Expect(shown(0x61) && !shown(0x70) && colours::EntryOf(0x61 * 16) == -1, "and the game's own once another is drawn");
+
+    // A darker stage's copy of them, 10 on: the player's colours as much darker
+    all.darkPalette = [](const Board &, int character, int set, int row, uint16_t out[]) {
+        if (row) {
+            return uint8_t{0};
+        }
+        for (int n = 0; n < 16; n++) {
+            out[n] = colours::Word(4, 5, 6);
+        }
+        return static_cast<uint8_t>(0x90 + 2 * character + set);
+    };
+    colours::Register(all, {"One", "Two"}, none);
+    colours::Reload();
+    one = colours::GameSet(*b, 0, 1);
+    colours::Change(*b, 0, 1, one);
+    one[1] = colours::Word(31, 0, 0);
+    colours::Change(*b, 0, 1, one);
+    b->frame++;
+    draw(0x91);
+    const auto &made = b->video.recolour.palettes;
+    const auto dark = std::find_if(made.begin(), made.end(), [](const auto &p) { return p.palette == 0x91; });
+    Expect(dark != made.end() && dark->game[2] == colours::Word(4, 5, 6) && dark->own[2] == dark->game[2] && dark->own[1] != dark->game[1] &&
+               colours::EntryOf(0x91 * 16 + 5, b.get()) == 5,
+           "a darker stage's copy has the player's colours too");
     std::filesystem::remove_all(folder);
     return failed ? 1 : 0;
 }
