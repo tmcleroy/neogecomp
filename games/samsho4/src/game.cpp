@@ -365,6 +365,9 @@ namespace {
             }
         };
         f.model = &Model();
+        // (the characters' colours: a technique's, then its other ones, which B chooses)
+        static const colours::Description colours = fight::SamshoColours<Model>(0x0C1000, {"Slash", "Slash 2", "Bust", "Bust 2"});
+        f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages s = fight::SamshoStages<kBlocks, kCameraLeft, kCameraY, kZoomX>();
             s.tunes = {0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x30, 0x31, 0x32, 0x33};

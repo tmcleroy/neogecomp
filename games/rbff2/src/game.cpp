@@ -4,6 +4,7 @@
 // program's tests. Leads: Dammit's Garou hitbox viewer and peon2's training mode.
 // The display reads the same five-byte records as 012C42, in the bank selected by
 // the upper two bits of +67 (012C0A). Each object has its own bank.
+#include "colour_parts.h"
 #include "../../../runtime/fight.h"
 #include "../../../runtime/native68k.h"
 #include "../../../runtime/fatfury_wide.h"
@@ -164,6 +165,8 @@ namespace {
     fight::Facts GameFacts() {
         fight::Facts f;
         f.model = &Model();
+        static const colours::Description colours = fight::FuryColours<Model, 0x0D0000, 0x107BA4>(rbff2::kColourParts);
+        f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t = fight::FuryStages<kP1, kStage, kCamera, 112, 208, kStage + 0x20>();
             // (the stage's palettes are from 80 on; the fighters' below, FF their shadows')

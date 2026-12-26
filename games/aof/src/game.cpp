@@ -19,6 +19,7 @@
 //                    stage's x; heights from the ground)
 //   109784, 109788   the camera's x and y; 10978E the picture's shake; 1097D0 the zoom (100 full size)
 //   109EC5, 109EC7   1 once each side's character is chosen at the select screen
+#include "colour_parts.h"
 #include "../../../runtime/fight.h"
 #include "../../../runtime/edges_wide.h"
 #include "../../../runtime/aof_guest.h"
@@ -149,6 +150,12 @@ namespace {
     fight::Facts Facts() {
         fight::Facts f;
         f.model = &Model();
+        // The characters' colours: all on the board all the time, 16 for Ryo and Robert and 6 for the others: the first
+        // three, and three more for the second of two alike
+        static const colours::Description colours = colours::Standing<aof::kColourParts,
+            [](uint8_t palette, [[maybe_unused]] int set) { return static_cast<uint8_t>(palette + (set && (palette < 0xA0 ? palette & 15 : (palette - 0xA0) % 6) < 3 ? 3 : 0)); },
+            [](uint8_t palette) { return 0x046000 + 32u * palette; }>({"First", "Second"});
+        f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t = fight::AofStages<0x04, 0x109784, 0x109788, 0x1097D0, 48>();
             t.tunes = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28};

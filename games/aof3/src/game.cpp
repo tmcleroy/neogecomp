@@ -28,6 +28,7 @@
 //                    the second
 #include <algorithm>
 
+#include "colour_parts.h"
 #include "../../../runtime/fight.h"
 #include "../../../runtime/guest.h"
 #include "../../../runtime/model.h"
@@ -427,6 +428,21 @@ namespace {
     fight::Facts Facts() {
         fight::Facts f;
         f.model = &Model();
+        // The characters' colours: eight palettes a set, two sets a character, then eight for both (their effects'), from 058000
+        // on; to 10 on for player 1 and 20 on for player 2
+        static const colours::Description colours = [] {
+            colours::Description c;
+            c.sets = {"A", "D"};
+            c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+                const int place = 64 * character + (row < 8 ? 8 * set : 8) + row;
+                return colours::InProgram(b, 0x058000 + 32 * static_cast<uint32_t>(place), out);
+            };
+            c.firstPalette[0] = 0x10;
+            c.firstPalette[1] = 0x20;
+            c.parts = [](const Board &b, int character) { return colours::PartsOf(aof3::kColourParts, 0xFFFF, b, character); };
+            return c;
+        }();
+        f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t;
             // (the stage's palettes are from 80 on; below them the fighters', what is theirs and the shadows')

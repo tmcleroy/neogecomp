@@ -27,6 +27,7 @@
 //   10C102           the ground's height, in the fighters' own units (05CC06)
 //   10C109           the round's clock (BCD); 10C120 not 0 while no round is fought; 10C121 the round
 //   10C331           at the status select, a bit a side still choosing (029A3C)
+#include "colour_parts.h"
 #include "../../../runtime/fight.h"
 #include "../../../runtime/native68k.h"
 #include "../../../runtime/adk_model.h"
@@ -236,6 +237,11 @@ namespace {
             fight::SetByte(b, At(p) + kPerson, 0xFF);
         };
         f.model = &Model();
+        // The characters' colours: all on the board all the time, the same on both sides
+        static const colours::Description colours = colours::Standing<wh2j::kColourParts,
+            [](uint8_t palette, [[maybe_unused]] int set) { return palette; },
+            [](uint8_t palette) { return (palette < 0x80 ? 0x001000 : 0x003000) + 32u * palette; }, 0x0FFF>({"Colours"});
+        f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t = fight::AdkStages<0x10821A, -160, 160, 0x01A556, 0x01A5C4>();
             t.tunes = {0x04, 0x06, 0x0A, 0x0B, 0x0C, 0x10, 0x17, 0x18};

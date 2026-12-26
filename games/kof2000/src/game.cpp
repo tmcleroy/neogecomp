@@ -71,6 +71,10 @@ namespace {
             k.stage = 0x10A7AE;
             k.neither = {0x1F, 0x3F, 0x30, 0x31, 0x32, 0x33}; // (the faces by the life bars, and the second player's)
             k.phase = kPhase;
+            k.colourNumbers = 0x003AFA;
+            k.palettes = 0x1C77F0;
+            k.colourNames = {"A", "D"};
+            k.count = 36;
             model::Description m = fight::KofDescription(k);
             m.characters = {"K'", "Maxima", "Benimaru Nikaido", "Shingo Yabuki", "Terry Bogard", "Andy Bogard", "Joe Higashi",
                             "Mai Shiranui", "Ryo Sakazaki", "Robert Garcia", "Yuri Sakazaki", "Takuma Sakazaki", "Leona",
@@ -207,6 +211,8 @@ namespace {
             }
         };
         f.model = &Model();
+        static const colours::Description colours = fight::KofColours<Model>();
+        f.colours = &colours;
         static const guest::Stages stages = fight::KofStages({0x90, 0xEF, {{0x22, 0x2E}}});
         f.stages = &stages;
         return f;
