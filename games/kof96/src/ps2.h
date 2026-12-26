@@ -13,7 +13,7 @@ inline Ps2Soundtrack GamePs2Soundtrack() {
     ps2.archive = "DATA/SOUND/KOF96/214R.AFS";
     ps2.original = "DATA/SOUND/KOF96/214.AFS";
     ps2.prefix = "kof96_00";
-    ps2.volume = 100;
+    ps2.volume = 65; // (as loud against the board as KOF '95's Neo Geo CD music is, NG+'s choice; measured)
     return ps2;
 }
 
