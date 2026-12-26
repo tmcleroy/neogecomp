@@ -76,6 +76,12 @@ namespace {
             k.teams[0] = Block(0) + 0x132;
             k.teams[1] = Block(1) + 0x132;
             k.stage = 0x1087DE;
+            k.palettes = 0x076000;
+            k.teamPalettes = 14;
+            k.colourNames = {"A", "D"};
+            k.colourRows = 0x3FFF;
+            k.secondColours = 0x3A;
+            k.count = 26;
             model::Description m = fight::KofDescription(k);
             // (the round itself: 33FEC, what its state is from the end of its call to its KO)
             // (and both done with how they come on, bit 7 of 108831, cleared at 922A: each waits there for the other)
@@ -184,6 +190,8 @@ namespace {
             }
         };
         f.model = &Model();
+        static const colours::Description colours = fight::KofColours<Model>();
+        f.colours = &colours;
         static const guest::Stages stages = fight::KofStages({0xB0, 0xEF, {{0x21, 0x29}, {0x2B, 0x2B}}, 0x0C, 528, 256, 720, fight::KofScenery::kTwoRings});
         f.stages = &stages;
         return f;

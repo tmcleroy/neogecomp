@@ -151,6 +151,12 @@ namespace {
             k.teams[0] = 0x10A843;
             k.teams[1] = 0x10A853;
             k.stage = 0x10A7E8;
+            k.colourNumbers = 0x002BB2;
+            k.palettes = 0x1D7000;
+            k.teamPalettes = 16;
+            k.colourNames = {"A", "D"};
+            k.secondColours = 0x40;
+            k.count = 26;
             model::Description m = fight::KofDescription(k);
             // (the round itself: 39C04, what its state is from the end of its call to its KO)
             m.ready = [](const Board &b) { return Long(b, kState) == 0x039C04; };
@@ -277,6 +283,8 @@ namespace {
             }
         };
         f.model = &Model();
+        static const colours::Description colours = fight::KofColours<Model>();
+        f.colours = &colours;
         static const guest::Stages stages = fight::KofStages({0xB0, 0xEF, {{0x22, 0x2A}, {0x37, 0x37}, {0x50, 0x50}}, 8, 0, 0, 0, fight::KofScenery::kRecords, {}, 0, 0x10B0C0});
         f.stages = &stages;
         return f;

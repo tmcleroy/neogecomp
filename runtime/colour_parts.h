@@ -22,8 +22,11 @@ using Tiles = int[kRows]; // (how many tiles of each palette of a set)
 struct Use {
     int row, tiles = 0, animation = -2, most = 0;
 };
-inline std::vector<Description::Part> PartsOf(std::vector<Use> uses, uint64_t rows, const Board &b, int character) {
-    std::stable_sort(uses.begin(), uses.end(), [](const Use &x, const Use &y) { return !x.row != !y.row ? !x.row : x.tiles > y.tiles; });
+inline std::vector<Description::Part> PartsOf(std::vector<Use> uses, uint64_t rows, const Board &b, int character, int body = 0) {
+    // (the body's row: the first, in nearly every game)
+    std::stable_sort(uses.begin(), uses.end(), [body](const Use &x, const Use &y) {
+        return (x.row == body) != (y.row == body) ? x.row == body : x.tiles > y.tiles;
+    });
     const Set game = GameSet(b, character, 0);
     std::vector<Description::Part> parts;
     for (const Use &use : uses) {
@@ -32,7 +35,7 @@ inline std::vector<Description::Part> PartsOf(std::vector<Use> uses, uint64_t ro
         const bool empty = !use.tiles && std::all_of(first, first + kInRow - 1, [&](uint16_t c) { return c == *first; });
         if ((rows >> use.row & 1) && !empty) {
             // (the body, which the character stands in)
-            parts.push_back({static_cast<uint8_t>(use.row), static_cast<int16_t>(use.row ? use.animation : -1)});
+            parts.push_back({static_cast<uint8_t>(use.row), static_cast<int16_t>(use.row == body ? -1 : use.animation)});
         }
     }
     return parts;
@@ -45,14 +48,16 @@ inline std::vector<Description::Part> PartsOf(const Seen &seen, uint64_t rows, c
     for (int row = 0; row < kRows; row++) {
         uses.push_back({row});
     }
-    if (character < static_cast<int>(seen.size())) {
+    int body = 0;
+    if (character < static_cast<int>(seen.size()) && !seen[static_cast<size_t>(character)].empty()) {
+        body = seen[static_cast<size_t>(character)].front().row;
         int tiles = kRows;
         for (const Description::Part &p : seen[static_cast<size_t>(character)]) {
             uses[p.row].tiles = tiles--;
             uses[p.row].animation = p.animation;
         }
     }
-    return PartsOf(std::move(uses), rows, b, character);
+    return PartsOf(std::move(uses), rows, b, character, body);
 }
 
 // A game that has every character's palettes on the board all the time: `Table`, which are each character's in its first set;

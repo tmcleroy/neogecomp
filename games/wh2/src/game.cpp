@@ -28,6 +28,7 @@
 //   10C542, 10C543   1 once 1P, 2P has chosen its fighter (019582, 019788)
 // The mode select after it (Normal game or Death match): a cursor each, the objects at 100380 and 100400, whose routine
 // (+04) is 042B6A or 042C4C while its side still chooses
+#include "colour_parts.h"
 #include "../../../runtime/fight.h"
 #include "../../../runtime/native68k.h"
 #include "../../../runtime/adk_model.h"
@@ -244,6 +245,11 @@ namespace {
             fight::SetByte(b, At(p) + kPerson, 0xFF);
         };
         f.model = &Model();
+        // The characters' colours: all on the board all the time, the same on both sides
+        static const colours::Description colours = colours::Standing<wh2::kColourParts,
+            [](uint8_t palette, [[maybe_unused]] int set) { return palette; },
+            [](uint8_t palette) { return (palette < 0x80 ? 0x001000 : 0x003000) + 32u * palette; }>({"Colours"});
+        f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t = fight::AdkStages<0x10821A, -160, 160, 0x010740, 0x01079C>();
             // (in the cage of the last stage the camera stays where it is)

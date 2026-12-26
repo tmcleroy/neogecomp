@@ -296,13 +296,16 @@ inline model::Description FuryDescription(const FuryModel &f) {
 // The characters' colours (runtime/colours.h) in the Real Bouts from Special on: sixteen palettes a set, two sets a character,
 // one after another from `First` on; player 1's go to 60 on and player 2's to 70 on. `Chosen`: where each side's character is,
 // a word, from 1 on. (The set's thirteenth to fifteenth the game puts others in.)
-template <const model::Description &(*Model)(), uint32_t First, uint32_t Chosen> colours::Description FuryColours(const colours::Seen &seen) {
+template <const model::Description &(*Model)(), uint32_t First, uint32_t Chosen, uint32_t Order = 0> colours::Description FuryColours(const colours::Seen &seen) {
     static const colours::Seen *parts = nullptr;
     parts = &seen;
     colours::Description c;
     c.sets = {"A", "D"};
     c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
-        return colours::InProgram(b, First + 32 * static_cast<uint32_t>(16 * (2 * character + set) + row), out);
+        // (Order: a table of words, where each character's are among them, counted from the first's)
+        const auto word = [&](int n) { return b.program[Order + 2 * static_cast<uint32_t>(n)] << 8 | b.program[Order + 2 * static_cast<uint32_t>(n) + 1]; };
+        const int place = Order ? word(character) - word(0) : character;
+        return colours::InProgram(b, First + 32 * static_cast<uint32_t>(16 * (2 * place + set) + row), out);
     };
     c.who = [](const Board &b, int side, int, int &character) {
         character = Word(b, Chosen + 2 * static_cast<uint32_t>(side)) - 1;

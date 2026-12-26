@@ -3,6 +3,7 @@
 // Real Bout Fatal Fury Special. Addresses checked in two-player RAM traces and against the
 // program's tests. Leads: Dammit's Garou hitbox viewer and peon2's training mode.
 // D8A6 selects one of the first two banks per object before reading its records.
+#include "colour_parts.h"
 #include "../../../runtime/fight.h"
 #include "../../../runtime/native68k.h"
 #include "../../../runtime/fatfury_wide.h"
@@ -150,6 +151,8 @@ namespace {
     fight::Facts GameFacts() {
         fight::Facts f;
         f.model = &Model();
+        static const colours::Description colours = fight::FuryColours<Model, 0x0D2000, 0x106A24, 0x01BB10>(rbffspec::kColourParts);
+        f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t = fight::FuryStages<kP1, kStage, kCamera, 112, 208, kStage + 0x20>();
             // (the stage's palettes are from 80 on; the fighters' below, FF their shadows')

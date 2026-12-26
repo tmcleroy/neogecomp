@@ -24,6 +24,7 @@
 #include "../../../runtime/aof_guest.h"
 #include "../../../runtime/aof_model.h"
 #include "../../../runtime/native68k.h"
+#include "colour_parts.h"
 #include "songs.h"
 
 namespace neogecomp {
@@ -125,6 +126,40 @@ namespace {
     fight::Facts Facts() {
         fight::Facts f;
         f.model = &Model();
+        // The characters' colours: a set is sixteen palettes, to 80 on for player 1 and 90 on for player 2, its second eight for the
+        // second of two alike. Fifteen colours a palette, a byte each for red, green and blue (twice the board's) and three
+        // bytes unused; A064 says where each character's are, with A and with D, in triplets from 68000 on
+        static const colours::Description colours = [] {
+            colours::Description c;
+            c.sets = {"A", "A, second", "D", "D, second"};
+            c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
+                const auto byte = [&](uint32_t at) -> int { return at < b.program.size() ? b.program[at] : 0; };
+                const uint32_t place = 0xA064 + 4 * static_cast<uint32_t>(character) + 2 * static_cast<uint32_t>(set >> 1);
+                const uint32_t first = static_cast<uint32_t>(byte(place) << 8 | byte(place + 1));
+                uint32_t at = 0x068000 + 3 * (first + 16 * static_cast<uint32_t>(8 * (set & 1) + row));
+                if (at + 48 > b.program.size()) {
+                    return false;
+                }
+                out[0] = 0;
+                for (int i = 1; i < 16; i++) {
+                    at += 3;
+                    out[i] = colours::Word(byte(at) / 2, byte(at + 1) / 2, byte(at + 2) / 2);
+                }
+                return true;
+            };
+            c.who = [](const Board &b, int side, int, int &character) {
+                character = fight::Word(b, Fighter(side) + kCharacter) - 1;
+                return character >= 0 && character < static_cast<int>(Model().characters.size());
+            };
+            c.places = 2;
+            c.placeSize = 8;
+            c.rows = 0xFF;
+            c.firstPalette[0] = 0x80;
+            c.firstPalette[1] = 0x90;
+            c.parts = [](const Board &b, int character) { return colours::PartsOf(aof2::kColourParts, 0xFF, b, character); };
+            return c;
+        }();
+        f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t = fight::AofStages<0x10, 0x109790, 0x109794, 0x1097E4, 56>();
             // (the shadows have the stage's first palette; the planes are before them)

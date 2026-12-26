@@ -286,6 +286,21 @@ namespace {
         }
     }
 
+    // The player's colours on a darker stage: each as far from its own as the game's is from its
+    Set Darker(const Set &game, const Set &own, const uint16_t dark[], int row) {
+        Set out = game;
+        for (int n = 0; n < kInRow; n++) {
+            const size_t at = static_cast<size_t>(row * kInRow + n);
+            int part[3];
+            for (int p = 0; p < 3; p++) {
+                const auto level = [&](uint16_t c) { return (c >> (8 - 4 * p) & 15) << 1 | (c >> (14 - p) & 1); };
+                part[p] = std::clamp(level(own[at]) + level(dark[n]) - level(game[at]), 0, 31);
+            }
+            out[at] = own[at] == game[at] ? dark[n] : Word(part[0], part[1], part[2]);
+        }
+        return out;
+    }
+
     // --- Every character's palettes on the board at once (Description::boardPalette) ---
     // The sets by when their body was last drawn, the latest first (of one picture, the one more to the left)
     struct Drawn {
@@ -330,6 +345,10 @@ namespace {
             // (a tile or two may be a mark in the same palette)
             const uint8_t body = g_d.boardPalette(d.known.character, d.known.set, 0);
             uint16_t game[kInRow], out[kInRow];
+            if (const uint8_t dark = g_d.darkPalette ? g_d.darkPalette(b, d.known.character, d.known.set, 0, game) : 0; dark && seen[dark].tiles > 2) {
+                seen[body].tiles += seen[dark].tiles;
+                seen[body].across += seen[dark].across;
+            }
             // (and in its colours: a game may put one of several characters in the same place)
             if (const Seen &s = seen[body]; s.tiles > 2 && g_d.palette(b, d.known.character, d.known.set, 0, game) &&
                                             NeoVideo::Repaint(game, game, &b.video.s.palette[b.video.s.paletteBank][body * kInRow], out)) {
@@ -397,6 +416,12 @@ namespace {
                     had[palette] = true;
                     if (own) {
                         Add(r, palette, game, *own, row);
+                        uint16_t dark[kInRow];
+                        if (const uint8_t at = g_d.darkPalette ? g_d.darkPalette(b, character, set, row, dark) : 0) {
+                            Set there = game;
+                            std::copy_n(dark, kInRow, &there[static_cast<size_t>(row) * kInRow]);
+                            Add(r, at, there, Darker(game, *own, dark, row), row);
+                        }
                     }
                 }
             }
@@ -460,10 +485,15 @@ bool InProgram(const Board &b, uint32_t at, uint16_t out[kInRow]) {
     }
     return true;
 }
-int EntryOf(int entry) {
+int EntryOf(int entry, const Board *b) {
     if (g_d.boardPalette) {
         for (int row = 0; row < Lines() && !g_drawn.empty(); row++) {
             if (const int first = g_d.boardPalette(g_drawn[0].known.character, g_drawn[0].known.set, row) * kInRow; first && entry >= first && entry < first + kInRow) {
+                return row * kInRow + entry - first;
+            }
+            uint16_t dark[kInRow];
+            if (const int first = g_d.darkPalette && b ? g_d.darkPalette(*b, g_drawn[0].known.character, g_drawn[0].known.set, row, dark) * kInRow : 0;
+                first && entry >= first && entry < first + kInRow) {
                 return row * kInRow + entry - first;
             }
         }
