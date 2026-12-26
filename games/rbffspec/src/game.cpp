@@ -151,7 +151,7 @@ namespace {
     fight::Facts GameFacts() {
         fight::Facts f;
         f.model = &Model();
-        static const colours::Description colours = fight::FuryColours<Model, 0x0D2000, 0x106A24>(rbffspec::kColourParts);
+        static const colours::Description colours = fight::FuryColours<Model, 0x0D2000, 0x106A24, 0x01BB10>(rbffspec::kColourParts);
         f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages t = fight::FuryStages<kP1, kStage, kCamera, 112, 208, kStage + 0x20>();
