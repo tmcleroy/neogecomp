@@ -167,8 +167,9 @@ namespace {
         fight::Facts f;
         f.model = &Model();
         // The characters' colours: all on the board all the time; player 2's are 40 after player 1's
+        // (what they throw or hold is the same for both)
         static const colours::Description colours = colours::Standing<fatfury2::kColourParts,
-            [](uint8_t palette, [[maybe_unused]] int set) { return static_cast<uint8_t>(palette + 0x40 * set); },
+            [](uint8_t palette, [[maybe_unused]] int set) { return static_cast<uint8_t>(palette + (palette < 0x4C ? 0x40 * set : 0)); },
             [](uint8_t palette) { return 0x038000 + 32u * palette; }>({"Player 1", "Player 2"});
         f.colours = &colours;
         static const guest::Stages stages = [] {

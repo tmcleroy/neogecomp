@@ -170,9 +170,9 @@ namespace {
     // player 1 and 20 on for player 2; the next eight are its effects', the same in every colour, from 588538 on
     const colours::Description &Colours() {
         static const colours::Description d = [] {
-            constexpr uint32_t kSets = 0x564538, kEffects = 0x588538;
+            constexpr uint32_t kSets = BankAt(0x564538), kEffects = BankAt(0x588538);
             colours::Description c = fight::KofColours<Model>();
-            c.sets = {"A", "B", "C", "D", "5", "6", "7", "8"};
+            c.sets = {"Colour 1", "Colour 2", "Colour 3", "Colour 4", "Colour 5", "Colour 6", "Colour 7", "Colour 8"}; // (A and C give 1, B and D 2)
             c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
                 const uint32_t place = static_cast<uint32_t>(row < 8 ? 16 * (8 * character + set) + row : 64 * character + row - 8);
                 return colours::InProgram(b, (row < 8 ? kSets : kEffects) + 32 * place, out);

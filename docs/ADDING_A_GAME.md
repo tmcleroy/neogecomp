@@ -469,7 +469,10 @@ which says each animation's palettes, and have `tools/colour_parts.py` make `gam
 
 `tools/check_colours.sh ROMS HEADLESS CHARACTERS` must say ok for every character and both sides: it puts each in a match with each
 button and compares the set the facts say with the board. A menu may need more presses of A before the characters (`FIRST=1`), and a
-button may not be its set's place (`"0 3=1"`: the fourth button gives the second set). The colours are only drawn, so a run's
+button may not be its set's place (`"0 3=1"`: the fourth button gives the second set). Where a game gives the second set only to
+the second of two alike, or keeps the colour beside the character's number, `POKE` writes it (`POKE="1500:4500:10102B:%02x"`: the
+same character on player 2's side), and the ok says player 2's set. Check the game's hacks too: they share its facts, and one may have
+its banks elsewhere (`BankAt`, `runtime/places.h`). The colours are only drawn, so a run's
 `--hash-log` is the same with files in `palettes/` and without.
 
 ## The model viewer's facts

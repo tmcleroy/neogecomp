@@ -369,12 +369,12 @@ inline model::Description SamshoDescription(const SamshoModel &game, std::vector
 
 // The characters' colours (runtime/colours.h), in III, IV and V: 32 palettes a set, four sets a character, one after another
 // from `first` on by the game's numbers of them; player 1's go to 80 on and player 2's to A0 on
-template <const model::Description &(*Model)()> colours::Description SamshoColours(uint32_t first) {
+template <const model::Description &(*Model)()> colours::Description SamshoColours(uint32_t first, std::vector<const char *> sets = {"A", "B", "C", "D"}) {
     static uint32_t from = 0;
     from = first;
     Model(); // (its places)
     colours::Description c;
-    c.sets = {"A", "B", "C", "D"};
+    c.sets = std::move(sets);
     c.palette = [](const Board &b, int character, int set, int row, uint16_t out[]) {
         const uint32_t number = samsho_model::NumberOf(TheSamshoModel().people, character);
         // (III's seventh and eighth are the first set's in all of them)

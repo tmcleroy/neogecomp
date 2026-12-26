@@ -300,7 +300,7 @@ inline const model::Description &Model(uint32_t (*fighter)(const Board &b, int p
                 for (uint32_t side = 0; side < 2; side++) {
                     const uint8_t whose = static_cast<uint8_t>(side == 0 ? character : character ? 0 : 1);
                     for (uint32_t n = 0; n < 3 && Byte(b, at + 3 * side + 2) != 0xFF; n++) {
-                        SetByte(b, at + 3 * side + n, whose);
+                        SetByte(b, at + 3 * side + n, static_cast<uint8_t>((Byte(b, at + 3 * side + n) & 0xC0) | whose)); // (the colour's bits kept)
                     }
                 }
             }
@@ -343,7 +343,7 @@ inline const colours::Description &Colours() {
             return colours::InProgram(b, kFirst + 32 * static_cast<uint32_t>(16 * (4 * character + set) + row), out);
         };
         c.who = [](const Board &b, int side, int place, int &character) {
-            character = Byte(b, kTeamOrder + static_cast<uint32_t>(3 * side + place));
+            character = Byte(b, kTeamOrder + static_cast<uint32_t>(3 * side + place)) & 0x3F; // (the other two bits: the colour)
             return character < static_cast<int>(Model(g_fighter).characters.size());
         };
         c.places = 3;

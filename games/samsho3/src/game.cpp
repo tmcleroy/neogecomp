@@ -477,7 +477,8 @@ namespace {
             }
         };
         f.model = &Model();
-        static const colours::Description colours = fight::SamshoColours<Model>(0x201000);
+        // (the characters' colours: a technique's, then its other ones, which B chooses)
+        static const colours::Description colours = fight::SamshoColours<Model>(0x201000, {"Slash", "Slash 2", "Bust", "Bust 2"});
         f.colours = &colours;
         static const guest::Stages stages = [] {
             guest::Stages s = fight::SamshoStages<kBlocks, kCameraLeft, kCameraY, kZoomX, kX, true>();

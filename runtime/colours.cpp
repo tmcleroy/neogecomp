@@ -292,6 +292,7 @@ namespace {
         Known known;
         uint64_t when = 0;
         int across = 0;
+        bool most = false; // (one of the two palettes with the most tiles: a stage may have some in a third's)
     };
     std::vector<Drawn> g_drawn;
     void LookForBodies(const Board &b) {
@@ -336,10 +337,30 @@ namespace {
                 d.across = s.across / s.tiles;
             }
         }
+        int first = 0, second = 0; // (their tiles)
+        const auto tiles = [&](const Drawn &d) { return seen[g_d.boardPalette(d.known.character, d.known.set, 0)].tiles; };
+        uint8_t firstAt = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            for (const Drawn &d : g_drawn) {
+                const uint8_t at = g_d.boardPalette(d.known.character, d.known.set, 0);
+                if (d.when != b.frame + 1) {
+                    continue;
+                }
+                if (pass == 0 && tiles(d) > first) {
+                    first = tiles(d);
+                    firstAt = at;
+                } else if (pass == 1 && at != firstAt) {
+                    second = std::max(second, tiles(d));
+                }
+            }
+        }
+        for (Drawn &d : g_drawn) {
+            d.most = d.when == b.frame + 1 && tiles(d) >= (second ? second : first);
+        }
         // (two whose colours are one and the same: the one the player has made some for)
         const auto made = [&](const Known &k) { return Read(b, k.character).sets.contains(k.set); };
         std::stable_sort(g_drawn.begin(), g_drawn.end(), [&](const Drawn &x, const Drawn &y) {
-            return x.when != y.when ? x.when > y.when : x.across != y.across ? x.across < y.across : made(x.known) && !made(y.known);
+            return x.when != y.when ? x.when > y.when : x.most != y.most ? x.most : x.across != y.across ? x.across < y.across : made(x.known) && !made(y.known);
         });
         // (the editor's own first: a stage may have empty tiles in another's palette)
         if (g_preview) {
