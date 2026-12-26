@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The in-game menu in your own colours**: a cog beside Resume opens eight themes and every colour of the menu, each set on
+  a colour wheel or typed as red, green and blue or hex. **Export theme** writes them to a JSON file, which works in any of
+  these ports; to import one, put it in the `menu_themes` folder or drop it on the open menu. All the games share the choice.
 - **Colour editor** in ten fighting games (Alternative modes): Breakers Revenge, Garou, KOF '97, '98 and 2002, The Last Blade 2,
   Matrimelee, Samurai Shodown II and V Special, and Waku Waku 7: point at a colour on the character and slide it, and its
   shades with it, to another. A set for each button, presets, random colours, undo, and files to share. Your colours are used in
