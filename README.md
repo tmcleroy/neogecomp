@@ -24,7 +24,7 @@ C++ and runs on a Neo Geo board written for this project, not an emulator.
   take over from any moment.
 - **Custom soundtracks** in every game: play your own `.ogg`, `.flac`, `.mp3` or `.wav` music in place of the board's
   music, as a playlist or song by song, while keeping the board's sound effects and voices ([how](docs/SOUNDTRACK.md)).
-  Eighteen games can also play the **arranged soundtrack of their Neo Geo CD or PlayStation 2 version**, made from your own
+  Twenty-one games can also play the **arranged soundtrack of their Neo Geo CD or PlayStation 2 version**, made from your own
   disc by the launcher.
 - **A model viewer** in the fighting games: any character alone, any animation a frame at a time, on any stage or a plain
   colour, saved as pictures, a sprite sheet or a GIF ([how](docs/FEATURES.md#model-viewer)).

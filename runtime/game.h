@@ -152,7 +152,7 @@ struct CdSoundtrack {
 struct Ps2Soundtrack {
     struct File {
         uint16_t number;  // a music command whose file has another name
-        const char *name; // (nullptr: none, the board's own music is played)
+        const char *name; // (nullptr: none, the board's own music is played; "#40": the archive's file 40, the first being 0)
     };
     const char *disc = nullptr;     // the disc's name
     const char *archive = nullptr;  // the arranged music on it (none: no disc)
