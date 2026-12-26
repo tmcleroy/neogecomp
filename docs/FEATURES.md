@@ -98,9 +98,11 @@ in `exports/` beside your saves. The menu's **Export** page has their size (1x t
 ## Colour editor
 
 **Alternative modes, Colour editor**: the model viewer with a panel to change the character's colours, each button's set apart. In
-Breakers Revenge, Garou: Mark of the Wolves, The King of Fighters '97, '98 and 2002, The Last Blade 2, Power Instinct
-Matrimelee, Samurai Shodown II and V Special, and Waku Waku 7. (The Last Blade 2 has its sets by style, not by button; two of KOF
-'97's four are ones no button of its select screen gives.) Three pages, which D goes through:
+Breakers and Breakers Revenge, Fatal Fury, Fatal Fury 2 and Special, Garou: Mark of the Wolves, Karnov's Revenge, The King of
+Fighters '97, '98, 2002 and 2003, The Last Blade 1 and 2, Power Instinct Matrimelee, Rage of the Dragons, Real Bout Fatal Fury,
+Samurai Shodown I, II, III and V Special, SVC Chaos, Waku Waku 7 and World Heroes. (The Last Blade 2 has its sets by style, not by
+button; Fatal Fury 2 and Special and Real Bout by player, 1 or 2; Fatal Fury and World Heroes have one set a character. Some sets
+are ones no button of the select screen gives, as two of KOF '97's four.) Three pages, which D goes through:
 
 - **Fighter**: the character, the button whose colours they are, the background, the size, and the animation.
 - **Colours**: the part (the body, or one of the effects: the character then does the move that has it), the colour, how much
